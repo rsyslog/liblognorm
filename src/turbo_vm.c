@@ -1811,6 +1811,29 @@ parse_op_quoted(const char *buf, size_t len, size_t *start,
 	}
 }
 
+/*
+ * name-value-list: length of an unquoted value. As in the walker, the value
+ * ends at the first separator (sep, or whitespace when sep is 0) that is not
+ * escaped by an odd number of backslashes. The backslashes stay in the value.
+ */
+static size_t
+nv_unquoted_len(const char *const s, const size_t len, const char sep)
+{
+	size_t i;
+	int odd_bs = 0;
+
+	if (sep) {
+		const char *const hit = cef_find_unescaped(s, s, s + len, sep);
+		return (hit != NULL) ? (size_t)(hit - s) : len;
+	}
+	for (i = 0; i < len; i++) {
+		if (!odd_bs && isspace((unsigned char)s[i]))
+			break;
+		odd_bs = (s[i] == '\\') ? !odd_bs : 0;
+	}
+	return i;
+}
+
 static inline int
 parse_json(const char *buf, size_t len, size_t *out_len)
 {
@@ -3246,16 +3269,7 @@ vm_exec_instr(ln_vm_t *vm)
 			} else {
 				/* Unquoted value: scan to separator */
 				val_start = p;
-				if (sep) {
-					/* Custom separator */
-					size_t off = ln_simd_find_char(p, (size_t)(end - p), sep);
-					val_len = (off < (size_t)(end - p)) ? off : (size_t)(end - p);
-				} else {
-					/* Whitespace separator: scan to first whitespace */
-					val_len = 0;
-					while (p + val_len < end && !isspace((unsigned char)p[val_len]))
-						val_len++;
-				}
+				val_len = nv_unquoted_len(p, (size_t)(end - p), sep);
 				p += val_len;
 				/* ignore_whitespaces: trim trailing whitespace from an
 				 * unquoted value (quoted values are kept verbatim). */
@@ -4809,14 +4823,7 @@ ln_vm_continue(ln_vm_t *vm)
 				}
 			} else {
 				val_start = p;
-				if (sep) {
-					size_t off = ln_simd_find_char(p, (size_t)(end - p), sep);
-					val_len = (off < (size_t)(end - p)) ? off : (size_t)(end - p);
-				} else {
-					val_len = 0;
-					while (p + val_len < end && !isspace((unsigned char)p[val_len]))
-						val_len++;
-				}
+				val_len = nv_unquoted_len(p, (size_t)(end - p), sep);
 				p += val_len;
 				/* ignore_whitespaces: trim trailing ws from unquoted value */
 				if (ignore_ws) {
