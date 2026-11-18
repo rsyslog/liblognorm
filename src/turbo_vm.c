@@ -1087,6 +1087,40 @@ cef_unescape(ln_vm_t *vm, const char *const s, const size_t len,
 	return 0;
 }
 
+/*
+ * name-value-list "unescape": drop the backslash before the value's own quote
+ * character or before another backslash, as the walker does. Other sequences
+ * are kept verbatim. A value without a backslash is returned in place; an
+ * unescaped one is copied into the arena.
+ *
+ * Returns 0 on success, -1 if the arena is exhausted.
+ */
+static int
+nv_unescape(ln_vm_t *vm, const char *const s, const size_t len,
+	    const char quote, const char **const out, size_t *const out_len)
+{
+	char *dst;
+	size_t si, di = 0;
+
+	if (len == 0 || ln_simd_find_char(s, len, '\\') >= len) {
+		*out = s;
+		*out_len = len;
+		return 0;
+	}
+	dst = (char *)ln_arena_alloc(vm->arena, len);
+	if (dst == NULL)
+		return -1;
+	for (si = 0; si < len; si++) {
+		if (s[si] == '\\' && si + 1 < len
+		    && (s[si + 1] == '\\' || s[si + 1] == quote))
+			si++;
+		dst[di++] = s[si];
+	}
+	*out = dst;
+	*out_len = di;
+	return 0;
+}
+
 /**
  * @brief Add string field using fast result.
  *
@@ -3266,6 +3300,14 @@ vm_exec_instr(ln_vm_t *vm)
 					/* Unterminated quote: fail */
 					break;
 				}
+				/* unescape: remove \ from \\ and \<quote>; fail
+				 * rather than drop the pair if the arena is full */
+				if (inst->data.char_to.unescape
+				    && nv_unescape(vm, val_start, val_len, quote,
+						   &val_start, &val_len) != 0) {
+					if (ctx_name[0]) vm_pop_field_ctx(vm);
+					return -1;
+				}
 			} else {
 				/* Unquoted value: scan to separator */
 				val_start = p;
@@ -4820,6 +4862,15 @@ ln_vm_continue(ln_vm_t *vm)
 					p++;
 				} else {
 					break;
+				}
+				/* unescape: remove \ from \\ and \<quote>; fail
+				 * rather than drop the pair if the arena is full */
+				if (inst->data.char_to.unescape
+				    && nv_unescape(vm, val_start, val_len, quote,
+						   &val_start, &val_len) != 0) {
+					if (ctx_name[0]) vm_pop_field_ctx(vm);
+					WRITEBACK();
+					BACKTRACK();
 				}
 			} else {
 				val_start = p;
