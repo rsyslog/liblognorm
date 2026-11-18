@@ -168,11 +168,13 @@ ln_fast_result_snapshot_create(const ln_fast_result_t *src,
 	for (int i = 0; i < snap->result.n_fields; i++) {
 		ln_fast_field_t *f = &snap->result.fields[i];
 
-		/* Field name: rebase if in arena, else copy in (unless static). */
-		if (f->name && !(f->flags & LN_FFIELD_STATIC_NAME)) {
+		/* Field name: rebase if in arena, else copy in (unless static).
+		 * Names built while parsing live in the arena but are flagged
+		 * static, so check the arena first. */
+		if (f->name) {
 			if (arena_base && ptr_in_arena(f->name, arena_base, arena_used)) {
 				f->name = rebase_ptr(f->name, arena_base, backing);
-			} else {
+			} else if (!(f->flags & LN_FFIELD_STATIC_NAME)) {
 				f->name = append_external(backing, &off,
 										  f->name, f->name_len);
 			}
