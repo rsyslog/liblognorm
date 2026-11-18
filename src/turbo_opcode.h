@@ -175,7 +175,7 @@ typedef struct {
 			uint8_t  delim;    /**< Delimiter char (single-character set) */
 			uint8_t  ass;      /**< Assignator char (for name-value-list) */
 			uint8_t  ignore_ws;/**< name-value-list: trim surrounding whitespace */
-			uint8_t  _pad[1];
+			uint8_t  unescape; /**< name-value-list: unescape quoted values */
 		} char_to;
 
 		/* Field with a multi-byte delimiter string (OP_FIELD_STR_TO).
