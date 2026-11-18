@@ -1021,6 +1021,69 @@ Name of the selector is not used; names from the line are
 used instead. This selector always matches everything till 
 end of the line. Cannot match zero characters.
 
+name-value-list
+###############
+
+Key/value pairs, as in ``name1=value1 name2="value 2"``. The output is a
+JSON object. Values may be enclosed in single or double quotes, which
+are removed; quotes may be escaped in values. Parsing stops at the first
+text that is not a valid pair, the rest of the message is left to the
+following fields.
+
+Parameters
+..........
+
+separator
+~~~~~~~~~
+A single character between pairs, default: any whitespace, including
+tabs. Consecutive separators are accepted. A separator escaped with a
+backslash does not end an unquoted value, and the backslash is kept.
+
+In the legacy format, the separator can also be given as extra data, for
+example ``%field:name-value-list:,%``.
+
+assignator
+~~~~~~~~~~
+A single character between key and value, default: ``=``. By default,
+keys may only contain alphanumeric characters, ``.``, ``_`` and ``-``.
+When set, even to ``=``, keys may contain any character except the
+assignator, spaces included.
+
+ignore_whitespaces
+~~~~~~~~~~~~~~~~~~
+Boolean, default: ``false``. If ``true``, whitespace is ignored before
+a key, after the assignator, at the end of an unquoted value and before
+a custom separator. Whitespace between a key and the assignator is only
+ignored when ``assignator`` is set. The content of quoted values is kept
+as is.
+
+Examples
+........
+
+Rule (condensed format)::
+
+    rule=:%field:name-value-list%
+
+Data::
+
+    name1=value1 name2="value 2" name3=
+
+Result::
+
+    { "field": { "name1": "value1", "name2": "value 2", "name3": "" } }
+
+Rule with a custom separator and assignator::
+
+    rule=:%{"name":"field", "type":"name-value-list", "separator":",", "assignator":":", "ignore_whitespaces":true}%
+
+Data::
+
+    name1: value1, name2 : 'value 2'
+
+Result::
+
+    { "field": { "name1": "value1", "name2": "value 2" } }
+
 cisco-interface-spec
 ####################
 
