@@ -117,18 +117,28 @@ ln_fast_result_snapshot_create(const ln_fast_result_t *src,
 	 * live in the arena and therefore cannot be rebased. "Not in arena" does
 	 * NOT imply "long-lived/static": OP_FIELD_REST/WORD/STR_TO/CHAR_TO/QUOTED
 	 * store long (>= LN_FAST_INLINE_SIZE) values as raw pointers straight into
-	 * the input line. Those, plus non-static names and the original message,
-	 * must be copied so the snapshot can outlive the input line. */
+	 * the input line. Static names, tags and the rule id point into the
+	 * compiled rulebase, which ln_exitCtx() frees. All of them, and the
+	 * original message, must be copied so the snapshot can outlive the input
+	 * line and the context. */
 	for (int i = 0; i < src->n_fields; i++) {
 		const ln_fast_field_t *f = &src->fields[i];
 
 		if (f->type == LN_FTYPE_STRING)
 			extra += copy_bytes_if_external(f->v.str.ptr, f->v.str.len,
 											arena_base, arena_used);
-		if (!(f->flags & LN_FFIELD_STATIC_NAME))
-			extra += copy_bytes_if_external(f->name, f->name_len,
+		extra += copy_bytes_if_external(f->name, f->name_len,
+										arena_base, arena_used);
+	}
+	for (int i = 0; i < src->n_tags; i++) {
+		if (src->tags[i].tag)
+			extra += copy_bytes_if_external(src->tags[i].tag,
+											strlen(src->tags[i].tag),
 											arena_base, arena_used);
 	}
+	if (src->rule_id)
+		extra += copy_bytes_if_external(src->rule_id, strlen(src->rule_id),
+										arena_base, arena_used);
 	extra += copy_bytes_if_external(src->original, src->original_len,
 									arena_base, arena_used);
 
@@ -168,13 +178,11 @@ ln_fast_result_snapshot_create(const ln_fast_result_t *src,
 	for (int i = 0; i < snap->result.n_fields; i++) {
 		ln_fast_field_t *f = &snap->result.fields[i];
 
-		/* Field name: rebase if in arena, else copy in (unless static).
-		 * Names built while parsing live in the arena but are flagged
-		 * static, so check the arena first. */
+		/* Field name: rebase if in arena, else copy in, even if static. */
 		if (f->name) {
 			if (arena_base && ptr_in_arena(f->name, arena_base, arena_used)) {
 				f->name = rebase_ptr(f->name, arena_base, backing);
-			} else if (!(f->flags & LN_FFIELD_STATIC_NAME)) {
+			} else {
 				f->name = append_external(backing, &off,
 										  f->name, f->name_len);
 			}
@@ -194,12 +202,24 @@ ln_fast_result_snapshot_create(const ln_fast_result_t *src,
 		/* LN_FTYPE_INT/DOUBLE/BOOL: no pointers to rebase */
 	}
 
-	/* Rebase rule_id if it points into the arena (otherwise it is a
-	 * compile-time-static rule identifier with program lifetime). */
-	if (snap->result.rule_id && arena_base &&
-		ptr_in_arena(snap->result.rule_id, arena_base, arena_used)) {
-		snap->result.rule_id = rebase_ptr(snap->result.rule_id, arena_base,
-										  backing);
+	/* Tags and rule id: rebase if in arena, else copy in. */
+	for (int i = 0; i < snap->result.n_tags; i++) {
+		const char *t = snap->result.tags[i].tag;
+		if (t == NULL)
+			continue;
+		if (arena_base && ptr_in_arena(t, arena_base, arena_used))
+			snap->result.tags[i].tag = rebase_ptr(t, arena_base, backing);
+		else
+			snap->result.tags[i].tag = append_external(backing, &off,
+													   t, strlen(t));
+	}
+	if (snap->result.rule_id) {
+		const char *id = snap->result.rule_id;
+		if (arena_base && ptr_in_arena(id, arena_base, arena_used))
+			snap->result.rule_id = rebase_ptr(id, arena_base, backing);
+		else
+			snap->result.rule_id = append_external(backing, &off,
+												   id, strlen(id));
 	}
 
 	/* Original message: rebase if in arena, else copy in. It usually points
