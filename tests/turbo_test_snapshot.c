@@ -111,6 +111,51 @@ check_exit(void)
 	ln_fast_result_snapshot_free(snap);
 }
 
+/* An annotation key and value longer than an opcode slot are interned in
+ * the program string pool, which ln_exitCtx() frees with the rulebase. */
+#define LONG_KEY "annotation_key_longer_than_the_inline_opcode_slot"
+#define LONG_VAL "annotation value longer than the forty-eight byte inline slot"
+static void
+check_exit_annot(void)
+{
+	const ln_fast_result_t *r;
+	ln_fast_result_snapshot_t *snap = NULL;
+	const char *name, *val;
+	size_t nlen, vlen;
+	int found = 0;
+	ln_ctx ctx = ln_initCtx();
+	if(ctx == NULL) {
+		printf("FAIL exit annot: ln_initCtx\n");
+		++failures;
+		return;
+	}
+	ln_setCtxOpts(ctx, LN_CTXOPT_TURBO | LN_CTXOPT_TURBO_STRICT);
+	if(ln_loadSamplesFromString(ctx, "version=2\n"
+			"annotate=t1:+" LONG_KEY "=\"" LONG_VAL "\"\n"
+			"rule=t1:%w:word%\n") != 0
+	   || ln_turbo_normalize_raw(ctx, "hello", 5, &r) != 0
+	   || (snap = ln_turbo_snapshot_result(ctx)) == NULL) {
+		printf("FAIL exit annot: setup\n");
+		++failures;
+		ln_exitCtx(ctx);
+		return;
+	}
+	ln_exitCtx(ctx);
+	r = ln_fast_result_snapshot_get(snap);
+	for(int i = 0; i < ln_fast_result_field_count(r); i++) {
+		if(ln_fast_result_get_field(r, i, &name, &nlen, &val, &vlen) != 0)
+			continue;
+		if(nlen == strlen(LONG_KEY) && memcmp(name, LONG_KEY, nlen) == 0
+		   && vlen == strlen(LONG_VAL) && memcmp(val, LONG_VAL, vlen) == 0)
+			found = 1;
+	}
+	if(!found) {
+		printf("FAIL exit annot: long annotation missing from snapshot\n");
+		++failures;
+	}
+	ln_fast_result_snapshot_free(snap);
+}
+
 int
 main(void)
 {
@@ -125,6 +170,7 @@ main(void)
 	 * the glibc mmap threshold, and the longer next message unmaps it. */
 	check("freed", big1, big2);
 	check_exit();
+	check_exit_annot();
 	free(big1);
 	free(big2);
 	printf("%d failure(s)\n", failures);

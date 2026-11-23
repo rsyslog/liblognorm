@@ -101,11 +101,22 @@ ln_fast_result_snapshot_create(const ln_fast_result_t *src,
 	size_t off;              /* bump offset into the backing buffer    */
 	size_t total;
 	size_t n;
+	size_t nt;
 	size_t tail;
 	char *backing;
 	ln_fast_result_snapshot_t *snap;
 
 	if (!src) return NULL;
+
+	/* The sizing pass, the copy pass and the copied counts all use these
+	 * bounds, so the copy pass never appends a string the sizing pass did
+	 * not count. */
+	n = src->n_fields;
+	if (n > LN_FAST_MAX_FIELDS)
+		n = LN_FAST_MAX_FIELDS;
+	nt = src->n_tags;
+	if (nt > LN_FAST_MAX_TAGS)
+		nt = LN_FAST_MAX_TAGS;
 
 	/* Determine arena copy size: may be 0 if no arena or no overflow strings */
 	if (arena && arena->base && arena->used > 0) {
@@ -121,7 +132,7 @@ ln_fast_result_snapshot_create(const ln_fast_result_t *src,
 	 * compiled rulebase, which ln_exitCtx() frees. All of them, and the
 	 * original message, must be copied so the snapshot can outlive the input
 	 * line and the context. */
-	for (int i = 0; i < src->n_fields; i++) {
+	for (size_t i = 0; i < n; i++) {
 		const ln_fast_field_t *f = &src->fields[i];
 
 		if (f->type == LN_FTYPE_STRING)
@@ -130,7 +141,7 @@ ln_fast_result_snapshot_create(const ln_fast_result_t *src,
 		extra += copy_bytes_if_external(f->name, f->name_len,
 										arena_base, arena_used);
 	}
-	for (int i = 0; i < src->n_tags; i++) {
+	for (size_t i = 0; i < nt; i++) {
 		if (src->tags[i].tag)
 			extra += copy_bytes_if_external(src->tags[i].tag,
 											strlen(src->tags[i].tag),
@@ -151,13 +162,11 @@ ln_fast_result_snapshot_create(const ln_fast_result_t *src,
 	 * Unused slots past n_fields are not read by any consumer, so they
 	 * are not copied. The allocation still covers the full array because
 	 * arena_data[] follows sizeof(ln_fast_result_t). */
-	n = src->n_fields;
-	if (n > LN_FAST_MAX_FIELDS)
-		n = LN_FAST_MAX_FIELDS;
 	memcpy(snap->result.fields, src->fields, n * sizeof(ln_fast_field_t));
 	tail = sizeof(ln_fast_result_t) - offsetof(ln_fast_result_t, n_fields);
 	memcpy(&snap->result.n_fields, &src->n_fields, tail);
 	snap->result.n_fields = (uint8_t)n;
+	snap->result.n_tags = (uint8_t)nt;
 	/* arena_size tracks the whole owned backing region (arena + extra) so the
 	 * snapshot remains a single self-contained allocation. */
 	snap->arena_size = arena_used + extra;
@@ -175,7 +184,7 @@ ln_fast_result_snapshot_create(const ln_fast_result_t *src,
 	/* Pass 2: rebase arena pointers; copy-and-repoint non-arena ones. The
 	 * non-arena copies are bump-appended after the arena region. */
 	off = arena_used;
-	for (int i = 0; i < snap->result.n_fields; i++) {
+	for (size_t i = 0; i < n; i++) {
 		ln_fast_field_t *f = &snap->result.fields[i];
 
 		/* Field name: rebase if in arena, else copy in, even if static. */
@@ -203,7 +212,7 @@ ln_fast_result_snapshot_create(const ln_fast_result_t *src,
 	}
 
 	/* Tags and rule id: rebase if in arena, else copy in. */
-	for (int i = 0; i < snap->result.n_tags; i++) {
+	for (size_t i = 0; i < nt; i++) {
 		const char *t = snap->result.tags[i].tag;
 		if (t == NULL)
 			continue;
@@ -237,8 +246,6 @@ ln_fast_result_snapshot_create(const ln_fast_result_t *src,
 				snap->result.original_len);
 		}
 	}
-
-	/* Tag strings are static (compile-time constants), no rebasing needed */
 
 	return snap;
 }
