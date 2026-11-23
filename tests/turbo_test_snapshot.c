@@ -1,10 +1,8 @@
 /*
- * A turbo result snapshot must outlive the next message, which resets the
- * context arena, or frees it when it needs a bigger one. Field names built
- * while parsing (here the name-value-list name "f.a") live in that arena,
- * and snapshots kept pointers to them: they showed the name of the next
- * message, or crashed once the arena was freed. A snapshot must also outlive
- * the context, which holds the names that come from the rulebase.
+ * A turbo result snapshot owns a copy of every string it points to: field
+ * names and values, tags and the rule id. It stays valid after the next
+ * message resets or frees the context arena, and after ln_exitCtx() frees the
+ * compiled rulebase. Each case reads a snapshot after one of those events.
  *
  * This file is part of the liblognorm project, released under ASL 2.0.
  */
@@ -111,6 +109,42 @@ check_exit(void)
 	ln_fast_result_snapshot_free(snap);
 }
 
+/* A name built while parsing lives in the context arena, which ln_exitCtx()
+ * frees on every allocator, so this case does not depend on malloc reusing or
+ * unmapping the arena as the "freed" case above does. */
+static void
+check_exit_arena(void)
+{
+	const ln_fast_result_t *r;
+	ln_fast_result_snapshot_t *snap = NULL;
+	const char *name, *val;
+	size_t nlen, vlen;
+	ln_ctx ctx = ln_initCtx();
+	if(ctx == NULL) {
+		printf("FAIL exit arena: ln_initCtx\n");
+		++failures;
+		return;
+	}
+	ln_setCtxOpts(ctx, LN_CTXOPT_TURBO | LN_CTXOPT_TURBO_STRICT);
+	if(ln_loadSamplesFromString(ctx, "version=2\nrule=:%f:name-value-list%\n") != 0
+	   || ln_turbo_normalize_raw(ctx, "abc=1", 5, &r) != 0
+	   || (snap = ln_turbo_snapshot_result(ctx)) == NULL) {
+		printf("FAIL exit arena: setup\n");
+		++failures;
+		ln_exitCtx(ctx);
+		return;
+	}
+	ln_exitCtx(ctx);
+	r = ln_fast_result_snapshot_get(snap);
+	if(ln_fast_result_get_field(r, 0, &name, &nlen, &val, &vlen) != 0
+	   || nlen != 5 || memcmp(name, "f.abc", 5) != 0
+	   || vlen != 1 || val[0] != '1') {
+		printf("FAIL exit arena: snapshot field, expected f.abc=1\n");
+		++failures;
+	}
+	ln_fast_result_snapshot_free(snap);
+}
+
 /* An annotation key and value longer than an opcode slot are interned in
  * the program string pool, which ln_exitCtx() frees with the rulebase. */
 #define LONG_KEY "annotation_key_longer_than_the_inline_opcode_slot"
@@ -170,6 +204,7 @@ main(void)
 	 * the glibc mmap threshold, and the longer next message unmaps it. */
 	check("freed", big1, big2);
 	check_exit();
+	check_exit_arena();
 	check_exit_annot();
 	free(big1);
 	free(big2);
