@@ -177,7 +177,7 @@ find_escape_needed(const char *s, size_t len)
 #elif HAS_SIMD && defined(__SSE2__)
 	/* SSE2: similar approach */
 	size_t i = 0;
-	__m128i v_space = _mm_set1_epi8(0x20);
+	__m128i v_ctrl_max = _mm_set1_epi8(0x1f);
 	__m128i v_quote = _mm_set1_epi8('"');
 	__m128i v_bslash = _mm_set1_epi8('\\');
 
@@ -189,8 +189,9 @@ find_escape_needed(const char *s, size_t len)
 		 * So we cast through const void * to break the alignment chain */
 		__m128i v = _mm_loadu_si128((const __m128i *)(const void *)(s + i));
 
-		/* Check for control chars */
-		__m128i ctrl = _mm_cmplt_epi8(v, v_space);
+		/* Check for control chars: v <= 0x1f, unsigned. SSE2 has no unsigned
+		 * compare, and a signed one would also flag every byte >= 0x80. */
+		__m128i ctrl = _mm_cmpeq_epi8(_mm_min_epu8(v, v_ctrl_max), v);
 		/* Check for quote and backslash */
 		__m128i quote = _mm_cmpeq_epi8(v, v_quote);
 		__m128i bslash = _mm_cmpeq_epi8(v, v_bslash);
