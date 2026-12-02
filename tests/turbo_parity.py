@@ -52,6 +52,10 @@ CASES = [
     # NBSP is not a letter. A whitespace word swallowed it and the rest of
     # the rule never saw the next token.
     ("alpha-nbsp",            "%f:alpha%%r:rest%",          "alice\\xa0Host"),
+    # Bytes >= 0x80 in a value long enough for the SSE2 scan were escaped as
+    # control characters, one byte at a time, which broke the UTF-8.
+    ("rest-utf8",             "%f:rest%",
+     "caf\\u00e9 na\\u00efve \\u65e5\\u672c\\u8a9e and some more"),
     ("number",                "%f:number% z",               "12345 z"),
     # Two parsers, one name: libfastjson keeps both keys, newest first, so a
     # RFC parser that last-wins on duplicates sees the first-added value.
