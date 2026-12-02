@@ -1087,6 +1087,40 @@ cef_unescape(ln_vm_t *vm, const char *const s, const size_t len,
 	return 0;
 }
 
+/*
+ * name-value-list "unescape": drop the backslash before the value's own quote
+ * character or before another backslash, as the walker does. Other sequences
+ * are kept verbatim. A value without a backslash is returned in place; an
+ * unescaped one is copied into the arena.
+ *
+ * Returns 0 on success, -1 if the arena is exhausted.
+ */
+static int
+nv_unescape(ln_vm_t *vm, const char *const s, const size_t len,
+	    const char quote, const char **const out, size_t *const out_len)
+{
+	char *dst;
+	size_t si, di = 0;
+
+	if (len == 0 || ln_simd_find_char(s, len, '\\') >= len) {
+		*out = s;
+		*out_len = len;
+		return 0;
+	}
+	dst = (char *)ln_arena_alloc(vm->arena, len);
+	if (dst == NULL)
+		return -1;
+	for (si = 0; si < len; si++) {
+		if (s[si] == '\\' && si + 1 < len
+		    && (s[si + 1] == '\\' || s[si + 1] == quote))
+			si++;
+		dst[di++] = s[si];
+	}
+	*out = dst;
+	*out_len = di;
+	return 0;
+}
+
 /**
  * @brief Add string field using fast result.
  *
@@ -1809,6 +1843,29 @@ parse_op_quoted(const char *buf, size_t len, size_t *start,
 		*consumed = off + 2;
 		return 0;
 	}
+}
+
+/*
+ * name-value-list: length of an unquoted value. As in the walker, the value
+ * ends at the first separator (sep, or whitespace when sep is 0) that is not
+ * escaped by an odd number of backslashes. The backslashes stay in the value.
+ */
+static size_t
+nv_unquoted_len(const char *const s, const size_t len, const char sep)
+{
+	size_t i;
+	int odd_bs = 0;
+
+	if (sep) {
+		const char *const hit = cef_find_unescaped(s, s, s + len, sep);
+		return (hit != NULL) ? (size_t)(hit - s) : len;
+	}
+	for (i = 0; i < len; i++) {
+		if (!odd_bs && isspace((unsigned char)s[i]))
+			break;
+		odd_bs = (s[i] == '\\') ? !odd_bs : 0;
+	}
+	return i;
 }
 
 static inline int
@@ -3243,19 +3300,18 @@ vm_exec_instr(ln_vm_t *vm)
 					/* Unterminated quote: fail */
 					break;
 				}
+				/* unescape: remove \ from \\ and \<quote>; fail
+				 * rather than drop the pair if the arena is full */
+				if (inst->data.char_to.unescape
+				    && nv_unescape(vm, val_start, val_len, quote,
+						   &val_start, &val_len) != 0) {
+					if (ctx_name[0]) vm_pop_field_ctx(vm);
+					return -1;
+				}
 			} else {
 				/* Unquoted value: scan to separator */
 				val_start = p;
-				if (sep) {
-					/* Custom separator */
-					size_t off = ln_simd_find_char(p, (size_t)(end - p), sep);
-					val_len = (off < (size_t)(end - p)) ? off : (size_t)(end - p);
-				} else {
-					/* Whitespace separator: scan to first whitespace */
-					val_len = 0;
-					while (p + val_len < end && !isspace((unsigned char)p[val_len]))
-						val_len++;
-				}
+				val_len = nv_unquoted_len(p, (size_t)(end - p), sep);
 				p += val_len;
 				/* ignore_whitespaces: trim trailing whitespace from an
 				 * unquoted value (quoted values are kept verbatim). */
@@ -4807,16 +4863,18 @@ ln_vm_continue(ln_vm_t *vm)
 				} else {
 					break;
 				}
+				/* unescape: remove \ from \\ and \<quote>; fail
+				 * rather than drop the pair if the arena is full */
+				if (inst->data.char_to.unescape
+				    && nv_unescape(vm, val_start, val_len, quote,
+						   &val_start, &val_len) != 0) {
+					if (ctx_name[0]) vm_pop_field_ctx(vm);
+					WRITEBACK();
+					BACKTRACK();
+				}
 			} else {
 				val_start = p;
-				if (sep) {
-					size_t off = ln_simd_find_char(p, (size_t)(end - p), sep);
-					val_len = (off < (size_t)(end - p)) ? off : (size_t)(end - p);
-				} else {
-					val_len = 0;
-					while (p + val_len < end && !isspace((unsigned char)p[val_len]))
-						val_len++;
-				}
+				val_len = nv_unquoted_len(p, (size_t)(end - p), sep);
 				p += val_len;
 				/* ignore_whitespaces: trim trailing ws from unquoted value */
 				if (ignore_ws) {
