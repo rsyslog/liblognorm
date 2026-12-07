@@ -42,6 +42,11 @@ For a detailed breakdown of which files implement which concepts, see:
 2.  **Parser Family**: For parser behavior changes, run `ai/run-parser-family.sh <parser-name>` when a matching family exists.
 3.  **Broader Coverage**: If the change touches shared parser plumbing, shell harness logic, or build/test infrastructure, run a broader targeted subset or `make check` before opening a PR.
 
+## Security Reports
+Agents that prepare or submit a vulnerability report must follow the
+"Instructions for AI Agents" section of `SECURITY.md`, including the required
+AI use disclosure. Never report security issues in public issues or PRs.
+
 ## Commit Rules
 1.  **Contextual Messages**: Commit messages must explain *why* a change was made, not just *what* changed. Relate changes to the project strategy (e.g., "AI first strategy") where applicable.
 2.  **Attribution**: All AI-assisted commits must include the following footer:
