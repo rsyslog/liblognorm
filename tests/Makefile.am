@@ -118,6 +118,8 @@ TESTS_SHELLSCRIPTS = \
 	field_kernel_timestamp.sh \
 	field_kernel_timestamp_jsoncnf.sh \
 	field_whitespace.sh \
+	field_string_to.sh \
+	field_op_quoted_string.sh \
 	rule_last_str_long.sh \
 	field_whitespace_jsoncnf.sh \
 	field_rest.sh \
@@ -156,6 +158,8 @@ TESTS_SHELLSCRIPTS += \
 	field_name_value_v1.sh \
 	field_kernel_timestamp_v1.sh \
 	field_whitespace_v1.sh \
+	field_string_to_v1.sh \
+	field_op_quoted_string_v1.sh \
 	field_rest_v1.sh \
 	field_json_v1.sh \
 	field_cee-syslog_v1.sh \

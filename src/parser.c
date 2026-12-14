@@ -1220,50 +1220,38 @@ struct data_StringTo {
 	size_t len;
 };
 /**
- * Parse everything up to a specific string.
- * swisskid, 2015-01-21
+ * Match the text before the first occurrence of the configured
+ * delimiter string. The delimiter itself is not consumed.
+ *
+ * The value must not be empty, so the search starts one byte past the
+ * current offset. The whole delimiter must be inside the message.
+ * Delimiters shorter than two characters never match; this keeps the
+ * long-standing behaviour, which turbo mode (parse_string_to()) shares.
  */
 PARSER_Parse(StringTo)
-	const char *c;
-	size_t i, j, m;
-	int chkstr;
-	struct data_StringTo *const data = (struct data_StringTo*) pdata;
-	const char *const toFind = data->toFind;
+	const struct data_StringTo *const data = (const struct data_StringTo*) pdata;
+	const size_t lenDelim = data->len;
+	const size_t start = *offs;
+	size_t pos;
 	assert(npb->str != NULL);
 	assert(offs != NULL);
 	assert(parsed != NULL);
-	c = npb->str;
-	i = *offs;
-	chkstr = 0;
 
-	/* Total hunt for letter */
-	while(chkstr == 0 && i < npb->strLen ) {
-	    i++;
-	    if(c[i] == toFind[0]) {
-		/* Found the first letter, now find the rest of the string */
-		j = 1;
-		m = i+1;
-		while(m < npb->strLen && j < data->len ) {
-			if(c[m] != toFind[j])
-				break;
-			if(j == data->len - 1) { /* full match? */
-				chkstr = 1;
-				break;
-			}
-			j++;
-			m++;
-		}
-	    }
-	}
-	if(i == *offs || i == npb->strLen || chkstr != 1)
+	if(lenDelim < 2)
 		goto done;
 
-	/* success, persist */
-	*parsed = i - *offs;
-	if(value != NULL) {
-		*value = json_object_new_string_len(npb->str+(*offs), *parsed);
+	for(pos = start + 1 ; pos + lenDelim <= npb->strLen ; ++pos) {
+		if(memcmp(npb->str + pos, data->toFind, lenDelim) == 0)
+			break;
 	}
-	r = 0; /* success */
+	if(pos + lenDelim > npb->strLen)
+		goto done; /* delimiter not found */
+
+	*parsed = pos - start;
+	if(value != NULL) {
+		*value = json_object_new_string_len(npb->str + start, *parsed);
+	}
+	r = 0;
 done:
 	return r;
 }
@@ -1601,96 +1589,79 @@ struct data_OpQuotedString {
 };
 
 /**
- * Parse a possibly quoted string. In this initial implementation, escaping of the quote
- * char is not supported. A quoted string is one start starts with a double quote,
- * has some text (not containing double quotes) and ends with the first double
- * quote character seen. The extracted string does NOT include the quote characters.
- * swisskid, 2015-01-21
+ * Match a word that may be enclosed in double quotes.
+ *
+ * Without a leading quote the value runs up to the next space or the end
+ * of the message and must not be empty. With a leading quote the value is
+ * the text up to the closing quote; both quotes are consumed but are not
+ * part of the value. If "escape" is set, backslash-escaped quotes and
+ * backslashes inside the quotes are unescaped; otherwise the first quote
+ * after the opening one closes the value.
  */
 PARSER_Parse(OpQuotedString)
-	const char *c;
-	size_t i;
+	const struct data_OpQuotedString *const data =
+		(const struct data_OpQuotedString*) pdata;
+	const bool escape = (data != NULL) && data->escape;
+	const size_t start = *offs;
 	char *cstr = NULL;
-	struct data_OpQuotedString *const data = (struct data_OpQuotedString*) pdata;
-
-	bool escape = false;
-	if(data != NULL) {
-		escape = data->escape;
-	}
-
 	assert(npb->str != NULL);
 	assert(offs != NULL);
 	assert(parsed != NULL);
-	c = npb->str;
-	i = *offs;
 
-	if(i == npb->strLen)
+	if(start >= npb->strLen)
 		goto done;
 
-	if(c[i] != '"') {
-		while(i < npb->strLen && c[i] != ' ')
-			i++;
-
-		if(i == *offs)
+	if(npb->str[start] != '"') {
+		const char *const sp = memchr(npb->str + start, ' ', npb->strLen - start);
+		const size_t lenWord = (sp == NULL) ? npb->strLen - start
+						    : (size_t) (sp - (npb->str + start));
+		if(lenWord == 0)
+			goto done;
+		CHKN(cstr = strndup(npb->str + start, lenWord));
+		*parsed = lenWord;
+	} else if(escape) {
+		size_t i = start + 1; /* skip opening quote */
+		/*
+		 * Fix by HSoszynski & KGuillemot to handle escaped quote & backslash infinitely
+		 * Continue while we don't encounter the ending quote, and while it's not escaped
+		 * a" => end
+		 * a\" => continue
+		 * a\\" => end
+		 * a\\\" => continue
+		 * ...
+		 */
+		int continuous_backslash = 0;
+		while(i < npb->strLen && (npb->str[i] != '"' || (continuous_backslash & 1) == 1 )) {
+			if ( npb->str[i] == '\\' ) {
+				continuous_backslash++;
+			} else {
+				continuous_backslash = 0;
+			}
+			++i;
+		}
+		if(i == npb->strLen || npb->str[i] != '"')
 			goto done;
 
-		/* success, persist */
-		*parsed = i - *offs;
-		/* create JSON value to save quoted string contents */
-		CHKN(cstr = strndup((char*)c + *offs, *parsed));
-	} else {
-		++i;
-
-		/* search end of string */
-		if (escape) {
-			/*
-			 * Fix by HSoszynski & KGuillemot to handle escaped quote & backslash infinitely
-			 * Continue while we don't encounter the ending quote, and while it's not escaped
-			 * a" => end
-			 * a\" => continue
-			 * a\\" => end
-			 * a\\\" => continue
-			 * ...
-			 */
-			int continuous_backslash = 0;
-			while(i < npb->strLen && (npb->str[i] != '"' || (continuous_backslash & 1) == 1 )) {
-				if ( npb->str[i] == '\\' ) {
-					continuous_backslash++;
-				} else {
-					continuous_backslash = 0;
-				}
-				++i;
-			}
-			if(i == npb->strLen || c[i] != '"')
-				goto done;
-
-			size_t end = i;
-			i = *offs + 1; // Eat starting quote
-			/* Once we have identified the correct end, unescape escaped characters */
-			CHKN(cstr = malloc(end - i + 1));
-			int cpt_dst = 0;
-			while(i < end) {
-				if( (npb->str[i] == '\\') && ((npb->str[i+1] == '\\') || (npb->str[i+1] == '"')) ) {
-					i++;
-				}
-				*(cstr+(cpt_dst++)) = *(npb->str+(i++));
-			}
-			cstr[cpt_dst] = '\0';
-			/* success, persist */
-			*parsed = i + 1 - *offs; /* "eat" terminal double quote */
-		} else {
-			// old behaviour
-			/* search end of string */
-			while(i < npb->strLen && c[i] != '"')
+		size_t end = i;
+		i = *offs + 1; // Eat starting quote
+		/* Once we have identified the correct end, unescape escaped characters */
+		CHKN(cstr = malloc(end - i + 1));
+		int cpt_dst = 0;
+		while(i < end) {
+			if( (npb->str[i] == '\\') && ((npb->str[i+1] == '\\') || (npb->str[i+1] == '"')) ) {
 				i++;
-
-			if(i == npb->strLen || c[i] != '"')
-				goto done;
-			/* success, persist */
-			*parsed = i + 1 - *offs; /* "eat" terminal double quote */
-			/* create JSON value to save quoted string contents */
-			CHKN(cstr = strndup((char*)c + *offs + 1, *parsed - 2));
+			}
+			*(cstr+(cpt_dst++)) = *(npb->str+(i++));
 		}
+		cstr[cpt_dst] = '\0';
+		*parsed = i + 1 - *offs; /* "eat" terminal double quote */
+	} else {
+		const char *const body = npb->str + start + 1;
+		const char *const closing = memchr(body, '"', npb->strLen - start - 1);
+		if(closing == NULL)
+			goto done;
+		CHKN(cstr = strndup(body, (size_t) (closing - body)));
+		*parsed = (size_t) (closing - body) + 2; /* both quotes */
 	}
 	if (value != NULL) {
 		CHKN(*value = json_object_new_string(cstr));

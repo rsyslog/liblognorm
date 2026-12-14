@@ -14,39 +14,32 @@
 #include "liblognorm.h"
 #include "lognorm.h"
 
-/* Code taken from rsyslog ASL 2.0 code.
- * From varmojfekoj's mail on why he provided rs_strerror_r():
- * There are two problems with strerror_r():
- * I see you've rewritten some of the code which calls it to use only
- * the supplied buffer; unfortunately the GNU implementation sometimes
- * doesn't use the buffer at all and returns a pointer to some
- * immutable string instead, as noted in the man page.
+/* Return a printable text for errno value eno.
  *
- * The other problem is that on some systems strerror_r() has a return
- * type of int.
- *
- * So I've written a wrapper function rs_strerror_r(), which should
- * take care of all this and be used instead.
+ * The result may point into buf or to a string owned by the C library,
+ * so callers must only read it and must use it before buf goes away.
+ * This lets us use glibc's strerror_r() return value directly instead of
+ * copying it around. The variant of strerror_r() is detected by configure
+ * (AC_FUNC_STRERROR_R).
  */
-static char *
-rs_strerror_r(const int errnum, char *const buf, const size_t buflen) {
-#ifndef HAVE_STRERROR_R
-	char *pszErr;
-	pszErr = strerror(errnum);
-	snprintf(buf, buflen, "%s", pszErr);
-#else
-#	ifdef STRERROR_R_CHAR_P
-		char *p = strerror_r(errnum, buf, buflen);
-		if (p != buf) {
-			strncpy(buf, p, buflen);
-			buf[buflen - 1] = '\0';
-		}
-#	else
-		strerror_r(errnum, buf, buflen);
-#	endif
-#endif
+static const char *
+ln_errnoText(const int eno, char *const buf, const size_t lenBuf)
+{
+#if defined(HAVE_STRERROR_R) && defined(STRERROR_R_CHAR_P)
+	/* GNU variant: returns the text, which may or may not be in buf */
+	return strerror_r(eno, buf, lenBuf);
+#elif defined(HAVE_STRERROR_R)
+	/* POSIX variant: fills buf and returns 0 on success */
+	if(strerror_r(eno, buf, lenBuf) != 0)
+		snprintf(buf, lenBuf, "unknown error %d", eno);
 	return buf;
+#else
+	(void) buf;
+	(void) lenBuf;
+	return strerror(eno);
+#endif
 }
+
 /**
  * Generate some debug message and call the caller provided callback.
  *
@@ -115,8 +108,8 @@ ln_errprintf(const ln_ctx ctx, const int eno, const char *fmt, ...)
 	}
 
 	if(eno != 0) {
-		rs_strerror_r(eno, errbuf, sizeof(errbuf)-1);
-		lenBuf = snprintf(finalbuf, sizeof(finalbuf), "%s: %s", buf, errbuf);
+		lenBuf = snprintf(finalbuf, sizeof(finalbuf), "%s: %s", buf,
+			ln_errnoText(eno, errbuf, sizeof(errbuf)));
 		msg = finalbuf;
 	} else {
 		msg = buf;
