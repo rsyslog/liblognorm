@@ -1,9 +1,10 @@
 #!/bin/bash
 # added 2026-12-14 to pin behaviour for the ASL 2.0 reimplementation
 # This file is part of the liblognorm project, released under ASL 2.0
-. $srcdir/exec.sh
+# shellcheck source=/dev/null
+. "${srcdir:=.}/exec.sh"
 
-test_def $0 "op-quoted-string syntax (v1)"
+test_def "$0" "op-quoted-string syntax (v1)"
 
 reset_rules
 add_rule 'rule=:%f:op-quoted-string% %r:rest%'
