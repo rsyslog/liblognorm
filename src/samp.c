@@ -650,9 +650,15 @@ processType(ln_ctx ctx,
 	// TODO: optimize
 	CHKN(str = es_newStr(lenBuf));
 	CHKR(es_addBuf(&str, (char*)buf + offs, lenBuf - offs));
-	int td = ln_pdagFindType(ctx, typename, 1);
-	CHKN((td >= 0 && td < ctx->nTypes) ? ctx->type_pdags[td].pdag : NULL);
-	CHKR(addSampToTree(ctx, str, ctx->type_pdags[td].pdag, NULL));
+	/* look up the type, creating it on first use */
+	const int typeIdx = ln_pdagFindType(ctx, typename, 1);
+	struct ln_pdag *const typeDag = (typeIdx < 0 || typeIdx >= ctx->nTypes)
+		? NULL : ctx->type_pdags[typeIdx].pdag;
+	if(typeDag == NULL) {
+		r = LN_NOMEM;
+		goto done;
+	}
+	CHKR(addSampToTree(ctx, str, typeDag, NULL));
 	r = 0;
 done:
 	if(str != NULL)
@@ -864,48 +870,72 @@ done:
 	return r;
 }
 
+/* rulebase record types, in the order of recordTypeNames[] */
+enum recordType { REC_PREFIX, REC_EXTENDPREFIX, REC_RULE, REC_TYPE,
+	REC_ANNOTATE, REC_INCLUDE, REC_UNKNOWN };
+static const char *const recordTypeNames[] = { "prefix", "extendprefix",
+	"rule", "type", "annotate", "include" };
+
+static enum recordType
+getRecordType(es_str_t *const name)
+{
+	for(size_t i = 0 ; i < sizeof(recordTypeNames)/sizeof(recordTypeNames[0]) ; ++i) {
+		const char *const n = recordTypeNames[i];
+		if(!es_strbufcmp(name, (const unsigned char*) n, strlen(n)))
+			return (enum recordType) i;
+	}
+	return REC_UNKNOWN;
+}
+
 /**
- * Reads a rule (sample) stored in buffer buf and creates a new ln_samp object
- * out of it, which it adds to the pdag (if required).
+ * Process one rulebase record ("rule=...", "type=...", ...) contained
+ * in buf and hand it to the handler for its record type.
  *
- * @param[ctx] ctx current library context
- * @param[buf] cstr buffer containing the string contents of the sample
- * @param[lenBuf] length of the sample contained within buf
- * @return standard error code
+ * @param[in] ctx current library context
+ * @param[in] buf the record text
+ * @param[in] lenBuf length of the record text
+ * @return 0 on success, error code otherwise
  */
 static int
 ln_processSamp(ln_ctx ctx, const char *buf, const size_t lenBuf)
 {
-	int r = -1;
-	es_str_t *typeStr = NULL;
+	es_str_t *recName = NULL;
 	size_t offs;
+	int r;
 
-	CHKR(getLineType(buf, lenBuf, &offs, &typeStr));
-
-	if(!es_strconstcmp(typeStr, "prefix")) {
-		CHKR(getPrefix(buf, lenBuf, offs, &ctx->rulePrefix));
-	} else if(!es_strconstcmp(typeStr, "extendprefix")) {
-		CHKR(extendPrefix(ctx, buf, lenBuf, offs));
-	} else if(!es_strconstcmp(typeStr, "rule")) {
-		CHKR(processRule(ctx, buf, lenBuf, offs));
-	} else if(!es_strconstcmp(typeStr, "type")) {
-		CHKR(processType(ctx, buf, lenBuf, offs));
-	} else if(!es_strconstcmp(typeStr, "annotate")) {
-		CHKR(processAnnotate(ctx, buf, lenBuf, offs));
-	} else if(!es_strconstcmp(typeStr, "include")) {
-		CHKR(processInclude(ctx, buf, offs));
-	} else {
-		char *str;
-		str = es_str2cstr(typeStr, NULL);
-		ln_errprintf(ctx, 0, "invalid record type detected: '%s'", str);
-		free(str);
-		goto done;
+	CHKR(getLineType(buf, lenBuf, &offs, &recName));
+	switch(getRecordType(recName)) {
+	case REC_PREFIX:
+		r = getPrefix(buf, lenBuf, offs, &ctx->rulePrefix);
+		break;
+	case REC_EXTENDPREFIX:
+		r = extendPrefix(ctx, buf, lenBuf, offs);
+		break;
+	case REC_RULE:
+		r = processRule(ctx, buf, lenBuf, offs);
+		break;
+	case REC_TYPE:
+		r = processType(ctx, buf, lenBuf, offs);
+		break;
+	case REC_ANNOTATE:
+		r = processAnnotate(ctx, buf, lenBuf, offs);
+		break;
+	case REC_INCLUDE:
+		r = processInclude(ctx, buf, offs);
+		break;
+	case REC_UNKNOWN:
+	default: {
+		char *const name = es_str2cstr(recName, NULL);
+		ln_errprintf(ctx, 0, "invalid record type detected: '%s'",
+			name == NULL ? "?" : name);
+		free(name);
+		r = 0; /* reported, but not fatal: loading continues */
+		break;
+		}
 	}
-	r = 0;
-
 done:
-	if(typeStr != NULL)
-		es_deleteStr(typeStr);
+	if(recName != NULL)
+		es_deleteStr(recName);
 	return r;
 }
 
@@ -1074,11 +1104,7 @@ checkVersion(FILE *const fp)
 	len = strlen(buf);
 	while(len > 0 && (buf[len-1] == '\n' || buf[len-1] == '\r'))
 		buf[--len] = '\0';
-	if(!strcmp(buf, "version=2")) {
-		return 2;
-	} else {
-		return 1;
-	}
+	return strcmp(buf, "version=2") == 0 ? 2 : 1;
 }
 
 /* we have a v1 rulebase, so let's do all stuff that we need
