@@ -700,13 +700,15 @@ One or more characters, up to the next space (\\x20), or
 up to end of line.
 
 string-to
-######### 
+#########
 
-One or more characters, up to the next string given in
-"extradata".
+Matches the text before the first occurrence of the delimiter string
+given in "extradata". The value must contain at least one character, and
+the delimiter itself is left for the next field. The delimiter must be at
+least two characters long; for a single character use char-to.
 
 alpha
-#####   
+#####
 
 One or more alphabetic characters, up to the next whitespace, punctuation,
 decimal digit or control character.
@@ -761,11 +763,12 @@ Zero or more characters, surrounded by double quote marks.
 Quote marks are stripped from the match.
 
 op-quoted-string
-################   
+################
 
-Zero or more characters, possibly surrounded by double quote marks.
-If the first character is a quote mark, operates like quoted-string. Otherwise, operates like "word"
-Quote marks are stripped from the match.
+Matches a value that may or may not be quoted. If it starts with a double
+quote, the value is everything up to the next double quote, and both
+quotes are consumed but not stored. Otherwise the value runs up to the
+next space or the end of the message, like "word".
 
 The parser also accepts an optional boolean configuration parameter
 ``escape``. If set to ``true``, quoted values treat ``\"`` as an escaped

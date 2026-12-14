@@ -730,50 +730,36 @@ done:
 
 
 /**
- * Parse everything up to a specific string.
- * swisskid, 2015-01-21
+ * Match the text before the first occurrence of the delimiter string
+ * given as extra data. The delimiter itself is not consumed.
+ *
+ * Same rules as the v2 string-to parser: the value must not be empty,
+ * the whole delimiter must be inside the message, and delimiters shorter
+ * than two characters never match.
  */
 PARSER(StringTo)
-	const char *c;
-	char *toFind = NULL;
-	size_t i, j, k, m;
-	int chkstr;
+	const char *const delim = (const char*) es_getBufAddr(ed);
+	const size_t lenDelim = es_strlen(ed);
+	const size_t start = *offs;
+	size_t pos;
 	assert(str != NULL);
 	assert(offs != NULL);
 	assert(parsed != NULL);
 	assert(ed != NULL);
-	k = es_strlen(ed) - 1;
-	toFind = es_str2cstr(ed, NULL);
-	c = str;
-	i = *offs;
-	chkstr = 0;
 
-	/* Total hunt for letter */
-	while(chkstr == 0 && i < strLen ) {
-	    i++;
-	    if(c[i] == toFind[0]) {
-		/* Found the first letter, now find the rest of the string */
-		j = 0;
-		m = i;
-		while(m < strLen && j < k ) {
-		    m++;
-		    j++;
-		    if(c[m] != toFind[j])
-			break;
-		    if (j == k)
-			chkstr = 1;
-		}
-	    }
-	}
-	if(i == *offs || i == strLen || c[i] != toFind[0])
+	if(lenDelim < 2)
 		goto done;
 
-	/* success, persist */
-	*parsed = i - *offs;
+	for(pos = start + 1 ; pos + lenDelim <= strLen ; ++pos) {
+		if(memcmp(str + pos, delim, lenDelim) == 0)
+			break;
+	}
+	if(pos + lenDelim > strLen)
+		goto done; /* delimiter not found */
 
-	r = 0; /* success */
+	*parsed = pos - start;
+	r = 0;
 done:
-	if(toFind != NULL) free(toFind);
 	return r;
 }
 
@@ -1835,50 +1821,38 @@ PARSER(Rest)
 }
 
 /**
- * Parse a possibly quoted string. In this initial implementation, escaping of the quote
- * char is not supported. A quoted string is one start starts with a double quote,
- * has some text (not containing double quotes) and ends with the first double
- * quote character seen. The extracted string does NOT include the quote characters.
- * swisskid, 2015-01-21
+ * Match a word that may be enclosed in double quotes.
+ *
+ * Same rules as the v2 op-quoted-string parser without "escape": an
+ * unquoted value runs up to the next space or the end of the message and
+ * must not be empty; a quoted value ends at the next double quote, and
+ * the quotes are consumed but not stored.
  */
 PARSER(OpQuotedString)
-	const char *c;
-	size_t i;
+	const size_t start = *offs;
 	char *cstr = NULL;
-
 	assert(str != NULL);
 	assert(offs != NULL);
 	assert(parsed != NULL);
-	c = str;
-	i = *offs;
 
-	if(i == strLen)
+	if(start >= strLen)
 		goto done;
 
-	if(c[i] != '"') {
-		while(i < strLen && c[i] != ' ')
-			i++;
-
-		if(i == *offs)
+	if(str[start] != '"') {
+		const char *const sp = memchr(str + start, ' ', strLen - start);
+		const size_t lenWord = (sp == NULL) ? strLen - start
+						    : (size_t) (sp - (str + start));
+		if(lenWord == 0)
 			goto done;
-
-		/* success, persist */
-		*parsed = i - *offs;
-		/* create JSON value to save quoted string contents */
-		CHKN(cstr = strndup((char*)c + *offs, *parsed));
+		CHKN(cstr = strndup(str + start, lenWord));
+		*parsed = lenWord;
 	} else {
-	    ++i;
-
-	    /* search end of string */
-	    while(i < strLen && c[i] != '"')
-		    i++;
-
-	    if(i == strLen || c[i] != '"')
-		    goto done;
-	    /* success, persist */
-	    *parsed = i + 1 - *offs; /* "eat" terminal double quote */
-	    /* create JSON value to save quoted string contents */
-	    CHKN(cstr = strndup((char*)c + *offs + 1, *parsed - 2));
+		const char *const body = str + start + 1;
+		const char *const closing = memchr(body, '"', strLen - start - 1);
+		if(closing == NULL)
+			goto done;
+		CHKN(cstr = strndup(body, (size_t) (closing - body)));
+		*parsed = (size_t) (closing - body) + 2; /* both quotes */
 	}
 	CHKN(*value = json_object_new_string(cstr));
 

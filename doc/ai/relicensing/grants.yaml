@@ -139,3 +139,25 @@ attributions:
       tests/*_jsoncnf.sh (16 scripts): 560
       tests/Makefile.am: 18
       tests/*.sh and tests/*_v1.sh (other test scripts): 28
+
+# Code without a permission that was replaced by an independent
+# implementation instead. Lines that git blame still attributes to the
+# original author afterwards are blank lines, comment delimiters, parser
+# names and the "success, persist" idiom used throughout the parsers.
+reimplementations:
+  - contributor: Swiss <chrisp.schafer@gmail.com>
+    commits: 5a2b87f, 24898ea, b8767d4, 0e0a983 (2015-01-21 to 2015-01-27)
+    replaced:
+      - src/parser.c: string-to and op-quoted-string parsers (v2)
+      - src/v1_parser.c: string-to and op-quoted-string parsers (v1)
+      - doc/configuration.rst: string-to and op-quoted-string descriptions
+    kept: >-
+      The escape handling of op-quoted-string is Advens code (Hugo
+      Soszynski, Kevin Guillemot) and stays as it was.
+    behaviour: >-
+      Unchanged and pinned by tests/field_string_to*.sh and
+      tests/field_op_quoted_string*.sh, which pass against the old and
+      the new code.
+  - contributor: varmojfekoj (Tomas Heinrich), via rsyslog
+    replaced:
+      - src/lognorm.c: rs_strerror_r(), now ln_errnoText()
