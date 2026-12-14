@@ -11,6 +11,9 @@ change can be checked later.
   the commits and the lines that `git blame` still attributes to the
   contributor at the reviewed commit. The e-mails are kept in Adiscon's
   licensing records (Rainer Gerhards' mailbox).
+- Its `attributions` section maps author identities that do not name the
+  real author (such as `root@localhost`) to that author, as decided by the
+  maintainer, with the commits and the evidence for the mapping.
 
 Line counts come from
 `git blame -w -M -C --line-porcelain <commit> -- <file>`, counting lines by

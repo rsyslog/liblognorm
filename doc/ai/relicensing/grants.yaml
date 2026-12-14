@@ -117,3 +117,25 @@ grants:
       tests/Makefile.am: 35
       tests/options.sh.in: 6
       tests/*.sh (other test scripts): 1027
+
+# Commits whose recorded author identity does not name the real author.
+# Decided by the maintainer; no separate permission is needed because the
+# real author's work belongs to Adiscon.
+attributions:
+  - identity: root <root@localhost.localdomain>
+    attributed_to: Tim Eifler, Adiscon GmbH (employed at Adiscon in 2015)
+    decided_by: Rainer Gerhards, 2026-12-14
+    reason: >-
+      Both commits reached liblognorm only through merges of Tim Eifler's
+      GitHub fork (https://github.com/teifler/liblognorm) by Rainer
+      Gerhards; the root identity comes from a misconfigured git client.
+    commits:
+      - 31f2f40 2015-07-22 "Added tests in the new config format (json)",
+        merged by 82e22fd (branch addtests of teifler/liblognorm)
+      - 96371a7 2015-07-29 "Added tests in old syntax for v2",
+        merged by 9b1fa8a (branch newtests of teifler/liblognorm)
+    surviving_lines: 606
+    files:
+      tests/*_jsoncnf.sh (16 scripts): 560
+      tests/Makefile.am: 18
+      tests/*.sh and tests/*_v1.sh (other test scripts): 28
