@@ -556,6 +556,7 @@ struct data_NameValue {
 	char sep;   /* separator (between key/value pairs) */
 	char ass;   /* assignator (between key and value) */
 	bool ignore_whitespaces; /* trim surrounding whitespace for key/value */
+	bool unescape;           /* unescape \\ and \<quote> in quoted values */
 };
 
 /* Mirrors parser.c data_OpQuotedString. */
@@ -862,14 +863,16 @@ emit_parser(compiler_t *comp, ln_parser_t *prs, uint32_t *out_pc)
 		}
 		pc = emit(comp, &instr);
 	} else if (op == OP_FIELD_NAME_VALUE) {
-		/* name-value-list: extract sep/ass/ignore_whitespaces from parser_data */
+		/* name-value-list: extract sep/ass/ignore_whitespaces/unescape from parser_data */
 		char sep = 0, ass = 0;  /* 0 = default (whitespace sep, '=' ass) */
 		uint8_t ignore_ws = 0;
+		uint8_t unescape = 0;
 		if (prs->parser_data) {
 			struct data_NameValue *nvdata = (struct data_NameValue *)prs->parser_data;
 			sep = nvdata->sep;
 			ass = nvdata->ass;
 			ignore_ws = nvdata->ignore_whitespaces ? 1 : 0;
+			unescape = nvdata->unescape ? 1 : 0;
 		}
 		ln_instr_t instr = {0};
 		instr.op = OP_FIELD_NAME_VALUE;
@@ -877,6 +880,7 @@ emit_parser(compiler_t *comp, ln_parser_t *prs, uint32_t *out_pc)
 		instr.data.char_to.delim = (uint8_t)sep;
 		instr.data.char_to.ass   = (uint8_t)ass;
 		instr.data.char_to.ignore_ws = ignore_ws;
+		instr.data.char_to.unescape = unescape;
 		if (store_field_name(comp, &instr, instr.data.char_to.name,
 						  sizeof(instr.data.char_to.name), fname, strlen(fname)) != 0)
 			return -1;
