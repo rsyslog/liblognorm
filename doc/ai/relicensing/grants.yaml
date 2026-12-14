@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: Apache-2.0
+# Relicensing permissions for liblognorm; see README.md in this directory.
+history_reviewed_at: 8b92d01 # main, 2026-12-01
+grants:
+  - contributor: Pavel Levshin
+    identities:
+      - pavel@levshin.spb.ru
+      - lpk@581.spb.su
+    scope: all contributions to liblognorm
+    accepted_by: Rainer Gerhards, 2026-12-14
+    evidence:
+      request:
+        date: 2015-04-06 13:18 UTC
+        from: Rainer Gerhards <rgerhards@hq.adiscon.com>
+        to: Pavel Levshin <pavel@levshin.spb.ru>
+        subject: "liblognorm license change?"
+        message_id: "<CADk+mPAm3nrZSLcJ3Nb270SUjfSkV9r-A8B4zqFU1VwsaHMfJw@mail.gmail.com>"
+        text: >-
+          I am thinking about changing the license to ASL 2.0, which I
+          target for rsyslog as well. Do you have any concerns in that
+          regard? If not, would you be willing to permit the licencse
+          change for your contributions?
+      reply:
+        date: "Tue, 07 Apr 2015 15:13:10 +0400"
+        from: Pavel Levshin <pavel@levshin.spb.ru>
+        to: Rainer Gerhards <rgerhards@hq.adiscon.com>
+        subject: "Re: liblognorm license change?"
+        message_id: "<5523BBC6.9020601@levshin.spb.ru>"
+        text: >-
+          I have no concerns in these matters. Please, feel free to do
+          anything you wish.
+    commits:
+      count: 68
+      first: 194e81d # 2013-10-28
+      last: 97f595c # 2014-12-09
+      note: All commits predate the permission.
+    lines_surviving: 2168
+    files:
+      src/parser.c: 573
+      src/v1_parser.c: 405
+      doc/conf.py: 237
+      src/enc_xml.c: 190
+      src/enc_csv.c: 186
+      src/enc_syslog.c: 170
+      src/v1_ptree.c: 94
+      src/lognormalizer.c: 87
+      doc/Makefile.am: 52
+      src/annot.c: 42
+      src/internal.h: 20
+      src/enc.h: 19
+      src/samp.c: 18
+      src/parser.h: 14
+      configure.ac: 10
+      src/v1_parser.h: 8
+      src/Makefile.am: 7
+      src/liblognorm.c: 5
+      src/v1_liblognorm.c: 5
+      src/v1_samp.c: 5
+      src/annot.h: 4
+      src/liblognorm.h: 4
+      Makefile.am: 3
+      src/lognorm.h: 3
+      src/v1_liblognorm.h: 3
+      src/v1_ptree.h: 3
+      lognorm.pc.in: 1
+
+  - contributor: Janmejay Singh
+    identities:
+      - singh.janmejay@gmail.com
+    scope: all contributions to liblognorm
+    accepted_by: Rainer Gerhards, 2026-12-14
+    evidence:
+      request:
+        date: 2015-07-15 06:15 UTC
+        from: Rainer Gerhards <rgerhards@hq.adiscon.com>
+        to: Janmejay Singh <singh.janmejay@gmail.com>
+        subject: "liblognorm licensing"
+        message_id: "<CADk+mPCLTyUE32U54bk612aZt7S3s2yywHK5z_qdpxQ6mu507A@mail.gmail.com>"
+        text: >-
+          I am trying to move over liblognorm to ASL 2.0, just like we try
+          with rsyslog itself. Would this be OK for you?
+      reply:
+        date: "Wed, 15 Jul 2015 12:08:34 +0530"
+        from: singh.janmejay <singh.janmejay@gmail.com>
+        to: Rainer Gerhards <rgerhards@hq.adiscon.com>
+        subject: "Re: liblognorm licensing"
+        message_id: "<CAGB1VvxTqy=WprXS1PCkxf7=sXotU1rBS2q6Dx=e7r1WuXCDjw@mail.gmail.com>"
+        text: Fine by me.
+    commits:
+      count: 55
+      first: 98aaa9b # 2014-10-22
+      last: 2b3e349 # 2015-09-21
+      note: >-
+        The request asked about moving liblognorm as a whole. Five commits
+        are dated after the reply: 1b500dc, 6bd8b7c, cac76f8 (2015-07-15)
+        and fb00f73, 2b3e349 (2015-09-21, lognormalizer.c). Rainer Gerhards
+        accepted the permission as covering them.
+    lines_surviving: 1471
+    files:
+      configure.ac: 50
+      src/lognormalizer.c: 48
+      src/v1_parser.c: 46
+      src/parser.c: 39
+      src/liblognorm.h: 20
+      src/v1_ptree.c: 11
+      src/v1_ptree.h: 11
+      src/Makefile.am: 7
+      Makefile.am: 4
+      src/liblognorm.c: 3
+      src/lognorm-features.h.in: 3
+      src/parser.h: 3
+      src/v1_parser.h: 3
+      src/samp.c: 2
+      tests/json_eq.c: 73
+      tests/user_test.c: 20
+      tests/exec.sh: 60
+      tests/Makefile.am: 35
+      tests/options.sh.in: 6
+      tests/*.sh (other test scripts): 1027
