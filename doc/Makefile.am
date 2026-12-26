@@ -2,7 +2,8 @@ EXTRA_DIST = _static _templates conf.py \
     index.rst introduction.rst installation.rst \
     configuration.rst sample_rulebase.rst internals.rst \
     contacts.rst changes.rst libraryapi.rst \
-    lognormalizer.rst license.rst graph.png
+    lognormalizer.rst license.rst turbo.rst \
+    pdag_implementation_model.rst graph.png
 
 htmldir = $(docdir)
 built_html = _build/html
