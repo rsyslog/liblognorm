@@ -764,31 +764,23 @@ done:
 }
 
 /**
- * Parse a alphabetic word.
- * A alpha word is composed of characters for which isalpha returns true.
- * The parser dones if there is no alpha character at all.
+ * Match a run of alphabetic characters, as classified by isalpha().
+ * At least one such character is required.
  */
 PARSER(Alpha)
-	const char *c;
-	size_t i;
-
+	const size_t start = *offs;
+	size_t len = 0;
 	assert(str != NULL);
 	assert(offs != NULL);
 	assert(parsed != NULL);
-	c = str;
-	i = *offs;
 
-	/* search end of word */
-	while(i < strLen && isalpha(c[i]))
-		i++;
-
-	if(i == *offs) {
+	while(start + len < strLen && isalpha((unsigned char) str[start + len]))
+		++len;
+	if(len == 0)
 		goto done;
-	}
 
-	/* success, persist */
-	*parsed = i - *offs;
-	r = 0; /* success */
+	*parsed = len;
+	r = 0;
 done:
 	return r;
 }
@@ -1260,57 +1252,48 @@ struct regex_parser_data_s {
 };
 
 PARSER(Regex)
+	struct regex_parser_data_s *const rx = (struct regex_parser_data_s*) node->parser_data;
+	pcre2_match_data *md = NULL;
+	int nPairs;
 	assert(str != NULL);
 	assert(offs != NULL);
 	assert(parsed != NULL);
-	PCRE2_SIZE *ovector;
-	pcre2_match_data *match_data = NULL;
 
-	struct regex_parser_data_s *pData = (struct regex_parser_data_s*) node->parser_data;
-	if (pData != NULL) {
-		match_data = pcre2_match_data_create_from_pattern(pData->re, NULL);
-		if (match_data == NULL) FAIL(LN_NOMEM);
+	if(rx == NULL)
+		goto ok;
 
-		int result = pcre2_match(
-			pData->re,            /* the compiled pattern */
-			(PCRE2_SPTR)str,      /* the subject string */
-			(PCRE2_SIZE)strLen,   /* the length of the subject */
-			(PCRE2_SIZE)*offs,    /* start at offset 0 in the subject */
-			0,                    /* default options */
-			match_data,           /* block for storing the result */
-			NULL);                /* use default match context */
+	if((md = pcre2_match_data_create_from_pattern(rx->re, NULL)) == NULL)
+		FAIL(LN_NOMEM);
+	nPairs = pcre2_match(rx->re, (PCRE2_SPTR) str, (PCRE2_SIZE) strLen,
+		(PCRE2_SIZE) *offs, 0, md, NULL);
+	/* 0 means the match data had too few slots for all groups; the
+	 * groups we use (up to max_groups) are filled in nonetheless.
+	 */
+	if(nPairs == 0)
+		nPairs = rx->max_groups;
+	if(nPairs <= rx->consume_group)
+		goto ok; /* no match, or consume group not part of it */
 
-		if (result == 0) result = pData->max_groups;
-		if (result > pData->consume_group) {
-			ovector = pcre2_get_ovector_pointer(match_data);
-			printf("Match succeeded at offset %d\n", (int)ovector[0]);
+	/* the ovector holds a [start, end) offset pair per group */
+	const PCRE2_SIZE *const ov = pcre2_get_ovector_pointer(md);
+	const PCRE2_SIZE consumeStart = ov[2 * rx->consume_group];
+	const PCRE2_SIZE consumeEnd = ov[2 * rx->consume_group + 1];
+	if(consumeStart != *offs)
+		goto ok; /* the consumed part must begin at the parse position */
 
-			/* please check 'man 3 pcre2api' for cryptic '2 * n' and '2 * n + 1' magic
-			 * in a nutshell, within the ovector, the first in each pair of values is set to the
-			 * offset of the first code unit of a substring, and the second is set to the 
-			 * offset of the first code unit after the end of a substring.
-			 */
-			if (ovector[2 * pData->consume_group] == *offs) {
-				*parsed = ovector[2 * pData->consume_group + 1] - ovector[2 * pData->consume_group];
-				if (pData->consume_group != pData->return_group) {
-					char* val = NULL;
-					if((val = strndup(str + ovector[2 * pData->return_group],
-						ovector[2 * pData->return_group + 1] -
-						ovector[2 * pData->return_group])) == NULL) {
-						FAIL(LN_NOMEM);
-					}
-					*value = json_object_new_string(val);
-					free(val);
-					if (*value == NULL) {
-						FAIL(LN_NOMEM);
-					}
-				}
-			}
-		}
+	*parsed = consumeEnd - consumeStart;
+	if(rx->return_group != rx->consume_group) {
+		const PCRE2_SIZE retStart = ov[2 * rx->return_group];
+		const PCRE2_SIZE retEnd = ov[2 * rx->return_group + 1];
+		/* value ends at the group end or at an embedded NUL */
+		const size_t lenVal = strnlen(str + retStart, retEnd - retStart);
+		if((*value = json_object_new_string_len(str + retStart, (int) lenVal)) == NULL)
+			FAIL(LN_NOMEM);
 	}
-	r = 0; /* success */
+ok:
+	r = 0;
 done:
-	pcre2_match_data_free(match_data);
+	pcre2_match_data_free(md);
 	return r;
 }
 
@@ -1339,6 +1322,19 @@ struct regex_parser_data_s *pData) {
 	return NULL;
 }
 
+/* Log why PCRE2 rejected the expression of a regex field. */
+static void
+reportRegexCompileError(ln_ctx ctx, const int pcreErr, const PCRE2_SIZE pcreErrPos,
+	const char *const fieldName)
+{
+	PCRE2_UCHAR msg[256];
+
+	if(pcre2_get_error_message(pcreErr, msg, sizeof(msg)) < 0)
+		snprintf((char*) msg, sizeof(msg), "PCRE2 error %d", pcreErr);
+	ln_dbgprintf(ctx, "couldn't compile regex(encountered error '%s' at char '%d' in pattern) "
+		"for regex-matched field: '%s'", (char*) msg, (int) pcreErrPos, fieldName);
+}
+
 void* regex_parser_data_constructor(ln_fieldList_t *node, ln_ctx ctx) {
 	int r = LN_BADCONFIG;
 	char* exp = NULL;
@@ -1347,8 +1343,8 @@ void* regex_parser_data_constructor(ln_fieldList_t *node, ln_ctx ctx) {
 	char* name = NULL;
 	struct regex_parser_data_s *pData = NULL;
 	const char *unescaped_exp = NULL;
-	PCRE2_SIZE erroffset = 0;
-	int errcode = 0;
+	int pcreErr = 0;
+	PCRE2_SIZE pcreErrPos = 0;
 
 
 	CHKN(name = es_str2cstr(node->name, NULL));
@@ -1366,7 +1362,10 @@ void* regex_parser_data_constructor(ln_fieldList_t *node, ln_ctx ctx) {
 	if ((grp_parse_err = regex_parser_configure_consume_and_return_group(args, pData)) != NULL)
 		FAIL(LN_BADCONFIG);
 
-	CHKN(pData->re = pcre2_compile((PCRE2_SPTR)exp, PCRE2_ZERO_TERMINATED, 0, &errcode, &erroffset, NULL));
+	pData->re = pcre2_compile((PCRE2_SPTR) exp, PCRE2_ZERO_TERMINATED, 0,
+		&pcreErr, &pcreErrPos, NULL);
+	if(pData->re == NULL)
+		FAIL(LN_BADCONFIG);
 
 	pData->max_groups = ((pData->consume_group > pData->return_group) ? pData->consume_group :
 					pData->return_group) + 1;
@@ -1388,12 +1387,8 @@ done:
 			ln_dbgprintf(ctx, "couldn't allocate memory for regex-string for field: '%s'", name);
 		else if (grp_parse_err != NULL)
 			ln_dbgprintf(ctx, "%s for: '%s'", grp_parse_err, name);
-		else if (pData->re == NULL) {
-			PCRE2_UCHAR errbuffer[256];
-			pcre2_get_error_message(errcode, errbuffer, sizeof(errbuffer));
-			ln_dbgprintf(ctx, "couldn't compile regex(encountered error '%s' at char '%d' in pattern) "
-				 "for regex-matched field: '%s'", errbuffer, (int)erroffset, name);
-		}
+		else if (pData->re == NULL)
+			reportRegexCompileError(ctx, pcreErr, pcreErrPos, name);
 		regex_parser_data_destructor((void**)&pData);
 	}
 	if (exp != NULL) free(exp);
@@ -1405,7 +1400,7 @@ done:
 void regex_parser_data_destructor(void** dataPtr) {
 	if ((*dataPtr) != NULL) {
 		struct regex_parser_data_s *pData = (struct regex_parser_data_s*) *dataPtr;
-		if (pData->re != NULL) pcre2_code_free(pData->re);
+		pcre2_code_free(pData->re); /* accepts NULL */
 		free(pData);
 		*dataPtr = NULL;
 	}
