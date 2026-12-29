@@ -232,7 +232,7 @@ turbo_test_arena_LDADD = ../src/liblognorm.la
 turbo_test_arena_LDFLAGS = -no-install
 
 turbo_test_result_SOURCES = turbo_test_result.c
-turbo_test_result_CPPFLAGS = -I$(top_srcdir)/src $(WARN_CFLAGS)
+turbo_test_result_CPPFLAGS = -I$(top_srcdir)/src -I$(top_builddir)/src $(WARN_CFLAGS)
 turbo_test_result_LDADD = ../src/liblognorm.la
 turbo_test_result_LDFLAGS = -no-install
 
@@ -242,12 +242,12 @@ turbo_test_simd_LDADD = ../src/liblognorm.la
 turbo_test_simd_LDFLAGS = -no-install
 
 turbo_test_date_SOURCES = turbo_test_date.c
-turbo_test_date_CPPFLAGS = $(JSON_C_CFLAGS) $(LIBESTR_CFLAGS) $(WARN_CFLAGS) -I$(top_srcdir)/src
+turbo_test_date_CPPFLAGS = $(JSON_C_CFLAGS) $(LIBESTR_CFLAGS) $(WARN_CFLAGS) -I$(top_srcdir)/src -I$(top_builddir)/src
 turbo_test_date_LDADD = ../src/liblognorm.la $(JSON_C_LIBS) $(LIBESTR_LIBS) -lm
 turbo_test_date_LDFLAGS = -no-install
 
 turbo_test_dupfield_SOURCES = turbo_test_dupfield.c
-turbo_test_dupfield_CPPFLAGS = $(JSON_C_CFLAGS) $(LIBESTR_CFLAGS) $(WARN_CFLAGS) -I$(top_srcdir)/src
+turbo_test_dupfield_CPPFLAGS = $(JSON_C_CFLAGS) $(LIBESTR_CFLAGS) $(WARN_CFLAGS) -I$(top_srcdir)/src -I$(top_builddir)/src
 turbo_test_dupfield_LDADD = ../src/liblognorm.la $(JSON_C_LIBS) $(LIBESTR_LIBS) -lm
 turbo_test_dupfield_LDFLAGS = -no-install
 
@@ -292,17 +292,17 @@ turbo_test_leadws_LDADD = ../src/liblognorm.la $(JSON_C_LIBS) $(LIBESTR_LIBS) -l
 turbo_test_leadws_LDFLAGS = -no-install
 
 turbo_test_vm_SOURCES = turbo_test_vm.c
-turbo_test_vm_CPPFLAGS = -I$(top_srcdir)/src $(WARN_CFLAGS)
+turbo_test_vm_CPPFLAGS = -I$(top_srcdir)/src -I$(top_builddir)/src $(WARN_CFLAGS)
 turbo_test_vm_LDADD = ../src/liblognorm.la
 turbo_test_vm_LDFLAGS = -no-install
 
 turbo_test_compile_SOURCES = turbo_test_compile.c
-turbo_test_compile_CPPFLAGS = $(JSON_C_CFLAGS) -I$(top_srcdir)/src $(WARN_CFLAGS)
+turbo_test_compile_CPPFLAGS = $(JSON_C_CFLAGS) -I$(top_srcdir)/src -I$(top_builddir)/src $(WARN_CFLAGS)
 turbo_test_compile_LDADD = ../src/liblognorm.la $(JSON_C_LIBS)
 turbo_test_compile_LDFLAGS = -no-install
 
 turbo_test_json_SOURCES = turbo_test_json.c
-turbo_test_json_CPPFLAGS = -I$(top_srcdir)/src $(WARN_CFLAGS)
+turbo_test_json_CPPFLAGS = -I$(top_srcdir)/src -I$(top_builddir)/src $(WARN_CFLAGS)
 turbo_test_json_LDADD = ../src/liblognorm.la -lm
 turbo_test_json_LDFLAGS = -no-install
 
