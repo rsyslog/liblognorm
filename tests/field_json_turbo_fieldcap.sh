@@ -20,6 +20,12 @@
 # it in the turbo.truncated impstats counter
 # (rsyslog's tests/mmnormalize-turbo-truncated-stat.sh).
 srcdir="${srcdir:-.}"
+
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "python3 not available, skipping LN_FAST_MAX_FIELDS truncate audit"
+    exit 77
+fi
+
 # shellcheck disable=SC1091
 . "$srcdir"/exec.sh
 
