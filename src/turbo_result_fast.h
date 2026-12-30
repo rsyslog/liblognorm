@@ -73,7 +73,10 @@ typedef struct {
 		int64_t i;          /* Integer - 8 bytes */
 		double  d;          /* Double - 8 bytes */
 		bool    b;          /* Boolean - 1 byte */
-	} v;
+	/* Some 32-bit ABIs align pointers and 64-bit values to only four bytes.
+	 * Keep the value union naturally aligned and the whole field at the
+	 * intended 64-byte size on those architectures as well. */
+	} __attribute__((aligned(8))) v;
 } ln_fast_field_t;
 
 _Static_assert(sizeof(ln_fast_field_t) == 64, "Field must be 64 bytes");
