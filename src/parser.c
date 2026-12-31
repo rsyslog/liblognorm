@@ -3791,8 +3791,7 @@ PARSER_Construct(Repeat)
 		} else if(!strcasecmp(key, "option.failOnDuplicate")) {
 			data->failOnDuplicate = json_object_get_boolean(val);
 		} else {
-			ln_errprintf(ctx, 0, "invalid param for hexnumber: %s",
-				 json_object_to_json_string(val));
+			ln_errprintf(ctx, 0, "invalid param for repeat: %s", key);
 		}
 		json_object_iter_next(&it);
 	}
@@ -4137,8 +4136,7 @@ PARSER_Construct(String)
 		} else if(!strcasecmp(key, "option.dashIsEmpty")) {
 			data->dashIsEmpty = json_object_get_boolean(val);
 		} else {
-			ln_errprintf(ctx, 0, "invalid param for hexnumber: %s",
-				 json_object_to_json_string(val));
+			ln_errprintf(ctx, 0, "invalid param for string: %s", key);
 		}
 		json_object_iter_next(&it);
 	}

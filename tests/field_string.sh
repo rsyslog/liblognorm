@@ -52,4 +52,14 @@ assert_output_json_eq '{"f": "test test2"}'
 
 # things that need to NOT match
 
+# An unknown parameter must identify the parser and the parameter name.
+reset_rules
+add_rule 'version=2'
+add_rule 'rule=:a %f:string{"bad.option":"lazy"}% b'
+err_file="$test_tmpdir/test.err"
+printf '%s\n' 'a test b' | $cmd $ln_opts -r "$(rulebase_file_name)" -e json >"$test_out" 2>"$err_file"
+cat "$err_file"
+grep -F 'invalid param for string: bad.option' "$err_file"
+assert_output_json_eq '{"f":"test"}'
+
 cleanup_tmp_files
