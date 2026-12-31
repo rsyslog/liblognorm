@@ -973,8 +973,10 @@ ln_sampChkRunawayRule(ln_ctx ctx, FILE *const __restrict__ repo, const char **in
 			ctx->conf_ln_nbr = conf_ln_nbr_save;
 			continue;
 		}
-		if(read != 5)
-			goto done; /* cannot be a rule= line! */
+		if(read != 5) {
+			r = 0; /* cannot be a rule= line! */
+			goto done;
+		}
 		cont = 0; /* no comment, so we can decide */
 		buf[5] = '\0';
 		if(!strncmp(buf, "rule=", 5)) {
