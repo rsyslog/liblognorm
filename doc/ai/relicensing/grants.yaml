@@ -143,7 +143,8 @@ attributions:
 # Code without a permission that was replaced by an independent
 # implementation instead. Lines that git blame still attributes to the
 # original author afterwards are blank lines, comment delimiters, parser
-# names and the "success, persist" idiom used throughout the parsers.
+# names and the "success, persist" idiom used throughout the parsers,
+# unless an entry lists more under not_replaced.
 reimplementations:
   - contributor: Swiss <chrisp.schafer@gmail.com>
     commits: 5a2b87f, 24898ea, b8767d4, 0e0a983 (2015-01-21 to 2015-01-27)
@@ -161,3 +162,34 @@ reimplementations:
   - contributor: varmojfekoj (Tomas Heinrich), via rsyslog
     replaced:
       - src/lognorm.c: rs_strerror_r(), now ln_errnoText()
+  - contributor: Noriko Hosoi <nhosoi@momo7.localdomain> (Red Hat, 2018)
+    replaced:
+      - src/parser.c: json parser option skipempty (option struct, parse path, constructor) and the pruning dispatcher
+  - contributor: Kenneth Shelton <kshelton@defensative.com> (2017)
+    replaced:
+      - src/parser.c: repeat parser (merging into the parent for name ".", fallback of longestParsedTo, unwrapping of "." items)
+      - src/parser.c: end-of-address decision in the IPv6 parser
+      - src/samp.c: type lookup in processType()
+    not_replaced: >-
+      The parser_name parameter of the v2 parser signature (parser.h,
+      parser.c) and the call arguments that pass it on, the
+      failOnDuplicate field and its option key. These lines only declare
+      or forward an interface value and carry no creative expression.
+  - contributor: Attila Lakatos <alakatos@redhat.com> (Red Hat, 2023)
+    replaced:
+      - src/v1_parser.c: regex parser match and compile error handling (PCRE2)
+    not_replaced: >-
+      The PCRE2 include lines, the pcre2_code member and two fclose()
+      calls in samp.c, which are dictated by the API.
+    behaviour: >-
+      The stray debug printf("Match succeeded ...") to stdout is gone.
+  - contributor: Angelo Turetta <tech360@yoox.com> (2015)
+    replaced:
+      - src/parser.c, src/v1_parser.c: alpha parser
+    behaviour: pinned by tests/field_alpha.sh and tests/field_alpha_v1.sh
+  - contributor: John Hopper <john.hopper@rackspace.com> (Rackspace, 2013)
+    replaced:
+      - src/samp.c: ln_processSamp() (record type dispatch) and the result of checkVersion()
+  - contributor: Sol Huebner <solhuebner@users.noreply.github.com> (2018)
+    replaced:
+      - src/parser.c: the "name":"-" check in five parser constructors, now isDiscardNameParam()

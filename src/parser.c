@@ -440,6 +440,22 @@ PARSER_Parse(RFC5424Date)
 done:
 	return r;
 }
+/* The field name is passed to the parser constructors together with the
+ * parser parameters. For a field named "-" (value is discarded) it shows up
+ * there as "name"; that is not an invalid parameter and must not be
+ * reported.
+ */
+static int
+isDiscardNameParam(const char *const key, struct json_object *const val)
+{
+	const char *name;
+
+	if(strcmp(key, "name") != 0)
+		return 0;
+	name = json_object_get_string(val);
+	return name != NULL && name[0] == '-' && name[1] == '\0';
+}
+
 PARSER_Construct(RFC5424Date)
 {
 	int r = 0;
@@ -467,10 +483,8 @@ PARSER_Construct(RFC5424Date)
 				ln_errprintf(ctx, 0, "invalid value for date-rfc5424:format %s",
 					fmtmode);
 			}
-		} else {
-			if(!(strcmp(key, "name") == 0 && strcmp(json_object_get_string(val), "-") == 0)) {
-				ln_errprintf(ctx, 0, "invalid param for date-rfc5424 %s", key);
-			}
+		} else if(!isDiscardNameParam(key, val)) {
+			ln_errprintf(ctx, 0, "invalid param for date-rfc5424 %s", key);
 		}
 		json_object_iter_next(&it);
 	}
@@ -758,10 +772,8 @@ PARSER_Construct(RFC3164Date)
 				ln_errprintf(ctx, 0, "invalid value for date-rfc3164:format %s",
 					fmtmode);
 			}
-		} else {
-			if(!(strcmp(key, "name") == 0 && strcmp(json_object_get_string(val), "-") == 0)) {
-				ln_errprintf(ctx, 0, "invalid param for date-rfc3164 %s", key);
-			}
+		} else if(!isDiscardNameParam(key, val)) {
+			ln_errprintf(ctx, 0, "invalid param for date-rfc3164 %s", key);
 		}
 		json_object_iter_next(&it);
 	}
@@ -861,10 +873,8 @@ PARSER_Construct(Number)
 				ln_errprintf(ctx, 0, "invalid value for number:format %s",
 					fmtmode);
 			}
-		} else {
-			if(!(strcmp(key, "name") == 0 && strcmp(json_object_get_string(val), "-") == 0)) {
-				ln_errprintf(ctx, 0, "invalid param for number: %s", key);
-			}
+		} else if(!isDiscardNameParam(key, val)) {
+			ln_errprintf(ctx, 0, "invalid param for number: %s", key);
 		}
 		json_object_iter_next(&it);
 	}
@@ -967,10 +977,8 @@ PARSER_Construct(Float)
 				ln_errprintf(ctx, 0, "invalid value for float:format %s",
 					fmtmode);
 			}
-		} else {
-			if(!(strcmp(key, "name") == 0 && strcmp(json_object_get_string(val), "-") == 0)) {
-				ln_errprintf(ctx, 0, "invalid param for float: %s", key);
-			}
+		} else if(!isDiscardNameParam(key, val)) {
+			ln_errprintf(ctx, 0, "invalid param for float: %s", key);
 		}
 		json_object_iter_next(&it);
 	}
@@ -1071,10 +1079,8 @@ PARSER_Construct(HexNumber)
 				ln_errprintf(ctx, 0, "invalid value for hexnumber:format %s",
 					fmtmode);
 			}
-		} else {
-			if(!(strcmp(key, "name") == 0 && strcmp(json_object_get_string(val), "-") == 0)) {
-				ln_errprintf(ctx, 0, "invalid param for hexnumber: %s", key);
-			}
+		} else if(!isDiscardNameParam(key, val)) {
+			ln_errprintf(ctx, 0, "invalid param for hexnumber: %s", key);
 		}
 		json_object_iter_next(&it);
 	}
@@ -1284,34 +1290,26 @@ PARSER_Destruct(StringTo)
 }
 
 /**
- * Parse a alphabetic word.
- * A alpha word is composed of characters for which isalpha returns true.
- * The parser dones if there is no alpha character at all.
+ * Match a run of alphabetic characters, as classified by isalpha().
+ * At least one such character is required.
  */
 PARSER_Parse(Alpha)
-	const char *c;
-	size_t i;
-
+	const size_t start = *offs;
+	size_t len = 0;
 	assert(npb->str != NULL);
 	assert(offs != NULL);
 	assert(parsed != NULL);
-	c = npb->str;
-	i = *offs;
 
-	/* search end of word */
-	while(i < npb->strLen && isalpha(c[i]))
-		i++;
-
-	if(i == *offs) {
+	while(start + len < npb->strLen && isalpha((unsigned char) npb->str[start + len]))
+		++len;
+	if(len == 0)
 		goto done;
-	}
 
-	/* success, persist */
-	*parsed = i - *offs;
+	*parsed = len;
 	if(value != NULL) {
-		*value = json_object_new_string_len(npb->str+(*offs), *parsed);
+		*value = json_object_new_string_len(npb->str + start, len);
 	}
-	r = 0; /* success */
+	r = 0;
 done:
 	return r;
 }
@@ -2216,15 +2214,15 @@ PARSER_Parse(IPv6)
 		if(skipIPv6AddrBlock(npb, &i) != 0) goto done;
 		nBlocks++;
 		if(i == npb->strLen) goto chk_ok;
-		/* no more valid chars, check address */
-		if(c[i] != ':' && c[i] != '.') goto chk_ok;
 		if(c[i] == '.'){ /* IPv4 processing! */
 			hasIPv4 = 1;
 			break;
 		}
-		/* maximum blocks consumed and not ipv4, check if valid */
-		if (nBlocks == 8) goto chk_ok;
-		if(c[i] != ':') goto done;
+		/* the address ends at the first character that cannot continue
+		 * it, and at the latest after the eighth block
+		 */
+		if(c[i] != ':' || nBlocks == 8)
+			goto chk_ok;
 		i++; /* "eat" ':' */
 		if(i == npb->strLen) goto chk_ok;
 		/* check for :: */
@@ -2594,6 +2592,9 @@ done:
 	return rc;
 }
 
+/* Dispatch on the JSON type: containers are pruned recursively, every
+ * other value goes through the scalar check (only "" is empty there).
+ */
 static int
 jsonPruneEmpty(struct json_object *__restrict__ json,
 	struct json_object **result)
@@ -2601,30 +2602,19 @@ jsonPruneEmpty(struct json_object *__restrict__ json,
 	*result = NULL;
 	if(json == NULL)
 		return 1;
-
-	switch (json_object_get_type(json)) {
-	case json_type_string:
-		return jsonPruneScalar(json, result);
-	case json_type_array:
-		return jsonPruneArray(json, result);
-	case json_type_object:
+	if(json_object_is_type(json, json_type_object))
 		return jsonPruneObject(json, result);
-	case json_type_null:
-	case json_type_boolean:
-	case json_type_double:
-	case json_type_int:
-	default:
-		return jsonPruneScalar(json, result);
-	}
+	if(json_object_is_type(json, json_type_array))
+		return jsonPruneArray(json, result);
+	return jsonPruneScalar(json, result);
 }
 
-/* 
- * Parameters for field type json
- *   skipempty - skips empty json objects.
- *             - %field_name:json:skipempty%
+/* Options of the json parser. The only option is given as extradata:
+ * "skipempty" drops empty strings, arrays and objects from the result;
+ * if nothing is left, the field still matches but gets no value.
  */
 struct data_JSON {
-	int skipempty;
+	unsigned dropEmpty : 1;
 };
 /**
  * Parse JSON. This parser tries to find JSON data inside a message.
@@ -2641,7 +2631,7 @@ struct data_JSON {
 PARSER_Parse(JSON)
 	const size_t i = *offs;
 	struct json_tokener *tokener = NULL;
-	struct data_JSON *const data = (struct data_JSON*) pdata;
+	const struct data_JSON *const opts = (const struct data_JSON*) pdata;
 
 	if(i == npb->strLen)
 		goto done;
@@ -2672,24 +2662,26 @@ PARSER_Parse(JSON)
 
 	if(value == NULL) {
 		json_object_put(json);
-	} else {
-		if (data && data->skipempty) {
-			struct json_object *pruned = NULL;
-			int rc = jsonPruneEmpty(json, &pruned);
-			json_object_put(json);
-			if (rc < 0) {
-				FAIL(LN_WRONGPARSER);
-			} else if (rc > 0) {
-				/* 
-				 * json value is empty.
-				 * E.g., {"message":""}, {"message":[]}, {"message":{}}
-				 */
-				FAIL(0);
-			}
-			json = pruned;
-		}
-		*value = json;
+		goto done;
 	}
+	if(opts == NULL || !opts->dropEmpty) {
+		*value = json;
+		goto done;
+	}
+
+	/* dropEmpty: keep only what is left after pruning. If nothing is
+	 * left, e.g. for {"a":""} or [[], {}], the match stands, but the
+	 * field gets no value.
+	 */
+	struct json_object *kept = NULL;
+	const int pruneRes = jsonPruneEmpty(json, &kept);
+	json_object_put(json);
+	if(pruneRes < 0) {
+		FAIL(LN_WRONGPARSER);
+	} else if(pruneRes > 0) {
+		FAIL(0);
+	}
+	*value = kept;
 
 done:
 	if(tokener != NULL)
@@ -2698,33 +2690,24 @@ done:
 }
 PARSER_Construct(JSON)
 {
-	int r = 0;
-	struct json_object *ed;
-	struct data_JSON *data = NULL;
-	const char *flag;
+	struct json_object *opt;
+	const char *optName;
+	struct data_JSON *opts;
 
-	if(json == NULL)
-		goto done;
+	if(json == NULL || !json_object_object_get_ex(json, "extradata", &opt))
+		return 0; /* no option given, plain json parser */
 
-	if(json_object_object_get_ex(json, "extradata", &ed) == 0) {
-		/* No JSON parameter */
-		goto done;
+	optName = json_object_get_string(opt);
+	if(optName == NULL || strcasecmp(optName, "skipempty") != 0) {
+		ln_errprintf(ctx, 0, "invalid flag for JSON parser: %s",
+			optName == NULL ? "(null)" : optName);
+		return LN_BADCONFIG;
 	}
-	data = (struct data_JSON*) calloc(1, sizeof(struct data_JSON));
-	flag = json_object_get_string(ed);
-	if (strcasecmp(flag, "skipempty") == 0) {
-		data->skipempty = 1;
-	} else {
-		ln_errprintf(ctx, 0, "invalid flag for JSON parser: %s", flag);
-		r = LN_BADCONFIG;
-		goto done;
-	}
-	*pdata = data;
-done:
-	if(r != 0) {
-		free(data);
-	}
-	return r;
+	if((opts = calloc(1, sizeof(*opts))) == NULL)
+		return LN_NOMEM;
+	opts->dropEmpty = 1;
+	*pdata = opts;
+	return 0;
 }
 PARSER_Destruct(JSON)
 {
@@ -3648,114 +3631,100 @@ chkNoDupeDotInParserDefs(ln_ctx ctx, struct json_object *parsers)
 	return r;
 }
 
+/* Add the result object of one repeat item to the result array; takes
+ * over the reference to item. If the item parser stored its value under
+ * the name ".", that value goes into the array instead of the object.
+ */
+static void
+repeatAddItem(struct json_object *const items, struct json_object *const item)
+{
+	struct json_object *dotVal;
+
+	if(json_object_object_get_ex(item, ".", &dotVal)) {
+		json_object_get(dotVal);
+		json_object_array_add(items, dotVal);
+		json_object_put(item);
+	} else {
+		json_object_array_add(items, item);
+	}
+}
+
 /**
  * "repeat" special parser.
+ *
+ * Runs the item parser, then the "while" parser, as long as both match.
+ * Normally each item result is appended to an array. If the repeat field
+ * itself is named ".", all items are parsed into one object instead,
+ * which is merged into the parent result.
  */
 PARSER_Parse(Repeat)
 	struct data_Repeat *const data = (struct data_Repeat*) pdata;
 	struct ln_pdag *endNode = NULL;
-	size_t strtoffs = *offs;
-	size_t lastMatch = strtoffs;
-	size_t lastKnownGood = strtoffs;
-	struct json_object *json_arr = NULL;
-	struct json_object *parsed_value = NULL;
-	const size_t parsedTo_save = npb->parsedTo;
-	const size_t longestParsedTo_save = npb->longestParsedTo;
-	int mergeResults = parser_name != NULL && parser_name[0] == '.' && parser_name[1] == '\0';
+	const int intoParent = parser_name != NULL && strcmp(parser_name, ".") == 0;
+	const size_t savedParsedTo = npb->parsedTo;
+	const size_t savedLongest = npb->longestParsedTo;
+	size_t pos = *offs;		/* parse position */
+	size_t endItem = *offs;		/* end of the last complete item */
+	size_t endItemBefore = *offs;	/* end of the item before that one */
+	struct json_object *items = NULL;
+	struct json_object *cur = NULL;
 
-	do {
-		if(parsed_value == NULL) {
-			parsed_value = json_object_new_object();
-		}
-		r = ln_normalizeRec(npb, data->parser, strtoffs, 1,
-				    parsed_value, &endNode, data->failOnDuplicate, parsed_value, parser_name);
-		strtoffs = npb->parsedTo;
+	for(;;) {
+		if(cur == NULL && (cur = json_object_new_object()) == NULL)
+			FAIL(LN_NOMEM);
+		r = ln_normalizeRec(npb, data->parser, pos, 1, cur, &endNode,
+			data->failOnDuplicate, cur, parser_name);
+		pos = npb->parsedTo;
 		LN_DBGPRINTF(npb->ctx, "repeat parser returns %d, parsed %zu, json: %s",
-			r, npb->parsedTo, json_object_to_json_string(parsed_value));
-
+			r, npb->parsedTo, json_object_to_json_string(cur));
 		if(r != 0) {
-			json_object_put(parsed_value);
-			parsed_value = NULL;
-			if(data->permitMismatchInParser) {
-				strtoffs = lastKnownGood; /* go back to final match */
-				LN_DBGPRINTF(npb->ctx, "mismatch in repeat, "
-					"parse ptr back to %zd", strtoffs);
-				goto success;
-			} else {
-				// Reset longest match
-				npb->longestParsedTo = lastMatch > longestParsedTo_save ? lastMatch : longestParsedTo_save;
+			json_object_put(cur);
+			cur = NULL;
+			if(!data->permitMismatchInParser) {
+				npb->longestParsedTo = (endItemBefore > savedLongest)
+					? endItemBefore : savedLongest;
 				goto done;
 			}
+			pos = endItem; /* drop the incomplete item */
+			LN_DBGPRINTF(npb->ctx, "mismatch in repeat, "
+				"parse ptr back to %zd", pos);
+			break;
 		}
 
-		if (!mergeResults) {
-			if(json_arr == NULL) {
-				json_arr = json_object_new_array();
-			}
-
-			/* check for name=".", which means we need to place the
-			 * value only into to array. As we do not have direct
-			 * access to the key, we loop over our result as a work-
-			 * around.
-			 */
-			struct json_object *toAdd = parsed_value;
-			struct json_object_iterator it = json_object_iter_begin(parsed_value);
-			struct json_object_iterator itEnd = json_object_iter_end(parsed_value);
-			while (!json_object_iter_equal(&it, &itEnd)) {
-				const char *key = json_object_iter_peek_name(&it);
-				struct json_object *const val = json_object_iter_peek_value(&it);
-				if(key[0] == '.' && key[1] == '\0') {
-					json_object_get(val); /* inc refcount! */
-					toAdd = val;
-				}
-				json_object_iter_next(&it);
-			}
-
-			json_object_array_add(json_arr, toAdd);
-
-			if(toAdd != parsed_value)
-				json_object_put(parsed_value);
-			LN_DBGPRINTF(npb->ctx, "arr: %s", json_object_to_json_string(json_arr));
-
-			// If we are an array, we need to get a new value and we don't want to free at end
-			parsed_value = NULL;
+		if(!intoParent) {
+			if(items == NULL && (items = json_object_new_array()) == NULL)
+				FAIL(LN_NOMEM);
+			repeatAddItem(items, cur);
+			cur = NULL;
+			LN_DBGPRINTF(npb->ctx, "arr: %s", json_object_to_json_string(items));
 		}
 
-		/* now check if we shall continue */
 		npb->parsedTo = 0;
-		lastMatch = lastKnownGood;
-		lastKnownGood = strtoffs; /* record pos in case of fail in while */
-		r = ln_normalizeRec(npb, data->while_cond, strtoffs, 1, NULL, &endNode, 0, NULL, parser_name);
+		endItemBefore = endItem;
+		endItem = pos;
+		r = ln_normalizeRec(npb, data->while_cond, pos, 1, NULL, &endNode, 0, NULL, parser_name);
 		LN_DBGPRINTF(npb->ctx, "repeat while returns %d, parsed %zu",
 			r, npb->parsedTo);
-		if(r == 0)
-			strtoffs = npb->parsedTo;
-	} while(r == 0);
+		if(r != 0)
+			break; /* no further item */
+		pos = npb->parsedTo;
+	}
 
-success:
-	/* success, persist */
-	*parsed = strtoffs - *offs;
-	if(value == NULL) {
-		if (json_arr != NULL) {
-			json_object_put(json_arr);
+	*parsed = pos - *offs;
+	if(value != NULL) {
+		if(intoParent) {
+			*value = cur;
+			cur = NULL;
+		} else {
+			*value = items;
+			items = NULL;
 		}
-		if (parsed_value != NULL) {
-			json_object_put(parsed_value);
-		}
-	} else {
-		*value = !mergeResults ? json_arr : parsed_value;
 	}
-	npb->parsedTo = parsedTo_save;
-	r = 0; /* success */
+	npb->parsedTo = savedParsedTo;
+	r = 0;
 done:
-	if(r != 0) {
-		if (json_arr != NULL) {
-			json_object_put(json_arr);
-		}
-		if (parsed_value != NULL) {
-			json_object_put(parsed_value);
-		}
-	}
+	json_object_put(items);
+	json_object_put(cur);
 	return r;
 }
 PARSER_Construct(Repeat)
