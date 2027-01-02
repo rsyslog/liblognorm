@@ -16,4 +16,14 @@ add_rule 'rule=:%field:word%'
 execute 'data'
 assert_output_json_eq '{"field": "data"}'
 
+# The v1 loader shares the runaway-rule check with v2. A short final
+# line closing a parser must not cause it to discard the rule.
+for final_line in '%' $'%\n'; do
+    reset_rules
+    add_rule 'rule=:%field:word'
+    printf '%s' "$final_line" >> "$(rulebase_file_name)"
+    execute 'data'
+    assert_output_json_eq '{"field": "data"}'
+done
+
 cleanup_tmp_files
