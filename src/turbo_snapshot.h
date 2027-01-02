@@ -30,8 +30,11 @@ extern "C" {
 /**
  * Self-contained snapshot of a turbo parse result.
  *
- * Memory layout: header struct followed by inline arena data copy.
- * All arena pointers in the result are rebased to point into arena_data[].
+ * Memory layout: header struct followed by one backing buffer. The buffer
+ * holds a copy of the context arena, then a copy of every string the result
+ * points to outside the arena (names, values, tags, rule id and the original
+ * message). Every pointer in the result points into that buffer, so the
+ * snapshot stays valid after later messages and after ln_exitCtx().
  */
 /* Completes the opaque ln_fast_result_snapshot_t declared in lognorm-turbo.h. */
 struct ln_fast_result_snapshot_s {

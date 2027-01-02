@@ -80,8 +80,13 @@ _Static_assert(sizeof(ln_fast_field_t) == 64, "Field must be 64 bytes");
 
 /* Field flags. LN_FFIELD_NESTED 0x04 and LN_FFIELD_RAW_JSON 0x08 are public
  * (see lognorm-turbo.h, included above); only the STATIC_* bits are private. */
-#define LN_FFIELD_STATIC_NAME 0x01  /* Name is static (don't free) */
-#define LN_FFIELD_STATIC_VAL  0x02  /* Value is static (don't free) */
+/* The STATIC_* bits mean that the field does not own the pointer and nothing
+ * frees it per field. They say nothing about its lifetime: a name or value
+ * may point into the context arena, the compiled rulebase or the input line.
+ * A copy that must outlive any of those (see turbo_snapshot.c) has to check
+ * where the pointer lies, not these bits. */
+#define LN_FFIELD_STATIC_NAME 0x01  /* Name not owned by the field */
+#define LN_FFIELD_STATIC_VAL  0x02  /* Value not owned by the field */
 
 /**
  * @brief Check if a field name contains a dot (indicating nested object).
@@ -101,7 +106,7 @@ ln_ffield_detect_nested(const char *name, uint16_t name_len)
  *============================================================================*/
 
 typedef struct {
-	const char *tag;        /* Tag string (static) */
+	const char *tag;        /* Tag string, owned by the compiled rulebase */
 	uint32_t    hash;       /* Pre-computed hash */
 } ln_tag_entry_t;
 
@@ -425,7 +430,9 @@ ln_fast_add_rawjson_static(ln_fast_result_t *r,
 /**
  * @brief Add tag with O(1) dedup check.
  *
- * Tags are assumed to be static strings (compile-time constants).
+ * A tag points into the OP_TAG opcode that emits it, in the compiled
+ * rulebase. The dedup compares pointers, so it drops a second emission by the
+ * same opcode; the same text emitted by two opcodes is kept twice.
  */
 static inline int
 ln_fast_add_tag(ln_fast_result_t *r, const char *tag)
@@ -457,7 +464,7 @@ ln_fast_add_tag(ln_fast_result_t *r, const char *tag)
 }
 
 /**
- * @brief Set rule ID (static string).
+ * @brief Set rule ID (a string owned by the compiled rulebase).
  */
 static inline void
 ln_fast_set_rule_id(ln_fast_result_t *r, const char *rule_id)
